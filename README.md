@@ -97,7 +97,7 @@ gender cues.
 ```sh
 npm install @determask/core@alpha @determask/pack-core@alpha
 # and the locale packs you need:
-npm install @determask/pack-vi@alpha @determask/pack-sr@alpha @determask/pack-sg@alpha
+npm install @determask/pack-vi@alpha @determask/pack-sr@alpha @determask/pack-sg@alpha @determask/pack-my@alpha
 ```
 
 ESM only, Node 22 or later, Bun or Deno; no runtime dependencies. Each

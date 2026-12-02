@@ -8,13 +8,16 @@ pnpm and publishes the tarballs with npm and
 `publishConfig.provenance` is on in every package, so a publish from a
 laptop fails instead of shipping a tarball nobody can trace.
 
-All five packages share one version and are released together.
+All six packages (`core`, `pack-core`, `pack-vi`, `pack-sr`, `pack-sg`,
+`pack-my`) share one version and are released together.
 
 ## One-time setup (the owner)
 
 1. **npm organisation.** On npmjs.com, create the organisation `determask`
    (free for public packages); it owns the `@determask` scope. Use an npm
-   account with two-factor authentication on.
+   account with two-factor authentication on. Do not turn on an
+   organisation policy that forbids tokens before the first release: the
+   first release publishes with one.
 2. **A GitHub environment.** Repository *Settings → Environments → New
    environment* named `npm`. Add yourself as a required reviewer, so each
    publish waits for your approval. Under *Deployment branches and tags*,
@@ -30,22 +33,47 @@ before a trusted publisher can be attached to it. The first release
 therefore uses a short-lived token, deleted right after.
 
 1. On npmjs.com: *Access Tokens → Generate New Token → Granular Access
-   Token*. Permissions: *Read and write* on packages, scoped to the
-   `determask` organisation; expiry 7 days. It must be allowed to publish
-   without a 2FA prompt, which CI cannot answer. npm is retiring tokens that
-   bypass 2FA (they lose publish rights around January 2027), so check
-   [npm's token docs](https://docs.npmjs.com/about-access-tokens) for the
-   current rules before creating it.
+   Token*.
+   - *Packages and scopes*: **Read and write**, on the `@determask` scope
+     if the list offers it, otherwise *All packages*.
+   - *Bypass 2FA*: **on**. CI cannot answer a 2FA prompt. npm removes
+     direct publishing with such tokens in January 2027
+     ([npm's token docs](https://docs.npmjs.com/about-access-tokens)), so
+     the first release must go out before then.
+   - *Expiration*: the shortest the form allows that covers the release
+     day.
 2. Add it to the `npm` environment (not the repository) as the secret
    `NPM_TOKEN`.
 3. Release as described under *Every release* below.
-4. Then move to trusted publishing: for **each** of the five packages, on
-   npmjs.com open *Settings → Trusted publisher → GitHub Actions* and
-   enter organisation `platno`, repository `determask`, workflow
-   `release.yml`, environment `npm`.
-5. Delete the token on npmjs.com and the `NPM_TOKEN` secret on GitHub.
-   Later releases authenticate with the workflow's OIDC identity; the
-   workflow needs no change.
+4. Delete the token on npmjs.com and the `NPM_TOKEN` secret on GitHub.
+
+## The second release: move to trusted publishing
+
+A new trusted publisher expires unless a publish succeeds through it
+within two days
+([npm's trusted publishing docs](https://docs.npmjs.com/trusted-publishers)),
+so set them up on the day of the second release, right before pushing its
+tag.
+
+1. For **each** of the six packages, on npmjs.com open the package's
+   *Settings → Trusted publisher → GitHub Actions* and enter organisation
+   `platno`, repository `determask`, workflow `release.yml`, environment
+   `npm`. Under *Allowed actions*, allow **`npm publish`**. Trusted
+   publishers created after 3 September 2026 allow only staged publishing
+   (`npm stage publish`) unless you tick it, and the workflow publishes
+   directly. Your approval of the `npm` environment is the human gate.
+
+   With npm 11.15.0 or later on your machine, the same from the terminal
+   (it asks for 2FA):
+
+   ```sh
+   for p in core pack-core pack-vi pack-sr pack-sg pack-my; do
+     npm trust github "@determask/$p" --file release.yml --repo platno/determask --env npm --allow-publish
+   done
+   ```
+
+2. Release as described under *Every release*. The workflow
+   authenticates with its OIDC identity; it needs no change.
 
 ## Every release
 
