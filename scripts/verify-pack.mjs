@@ -135,8 +135,21 @@ for (const name of ${JSON.stringify(packNames)}) {
 console.log("packs: OK by package name, " + ${JSON.stringify(packNames)}.length + " packs' examples pass");
 `,
   );
+  // CommonJS consumers, and loaders such as tsx that turn an import into a require(), resolve the
+  // "default" export condition: on Node 22 or later, require() of these ES modules must work.
+  writeFileSync(
+    join(project, "require.cjs"),
+    `const { createEngine } = require("@determask/core");
+const { corePack } = require("@determask/pack-core");
+const engine = createEngine({ configVersion: 1 }, { packs: [corePack] });
+const text = "a@b.io";
+const out = engine.anonymize(text, engine.analyze(text).findings).text;
+if (out !== "⟦EMAIL_ADDRESS_1⟧") { console.error("FAIL require() by name\\n  actual " + out); process.exit(1); }
+console.log("require: OK by package name");
+`,
+  );
   writeFileSync(join(project, "package.json"), JSON.stringify({ name: "verify", private: true, type: "module" }));
-  for (const script of ["smoke.mjs", "packs.mjs"]) {
+  for (const script of ["smoke.mjs", "packs.mjs", "require.cjs"]) {
     try {
       execFileSync(process.execPath, [script], { cwd: project, stdio: "inherit" });
     } catch {
