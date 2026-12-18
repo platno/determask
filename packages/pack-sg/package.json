@@ -1,5 +1,5 @@
 {
-  "name": "@determask/pack-sg",
+  "name": "@platno/determask-pack-sg",
   "version": "0.1.0-alpha.0",
   "description": "Singapore locale pack for determask: NRIC/FIN, postal codes, phones, passports.",
   "license": "Apache-2.0",
@@ -38,7 +38,7 @@
     "test": "vitest run --root ../.. packages/pack-sg/"
   },
   "dependencies": {
-    "@determask/core": "workspace:*"
+    "@platno/determask-core": "workspace:*"
   },
   "publishConfig": {
     "access": "public",

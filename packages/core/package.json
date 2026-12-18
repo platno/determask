@@ -1,5 +1,5 @@
 {
-  "name": "@determask/core",
+  "name": "@platno/determask-core",
   "version": "0.1.0-alpha.0",
   "description": "Deterministic, offline PII masking engine: Unicode folding with offset maps, a recognizer toolkit, known values, typed reversible placeholders, strict restore. Fails closed.",
   "license": "Apache-2.0",

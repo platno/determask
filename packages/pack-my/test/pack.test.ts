@@ -1,4 +1,4 @@
-import { checkExamples, createEngine } from "@determask/core";
+import { checkExamples, createEngine } from "@platno/determask-core";
 import { describe, expect, it } from "vitest";
 import { isMyKadDate, MYKAD_PB_CODES, myPack } from "../src/index.js";
 
@@ -9,7 +9,7 @@ const found = (text: string) =>
   engine.analyze(text).findings.map((f) => `${f.entity}:${text.slice(f.start, f.end)}`);
 const masked = (text: string) => engine.anonymize(text, engine.analyze(text).findings).text;
 
-describe("@determask/pack-my — pack contract", () => {
+describe("@platno/determask-pack-my — pack contract", () => {
   it("is identified by its package name and serves ms-MY and en-MY", () => {
     expect(myPack.id).toBe("pack-my");
     expect(myPack.locales).toEqual(["ms-MY", "en-MY"]);

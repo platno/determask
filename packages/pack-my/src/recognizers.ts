@@ -3,7 +3,7 @@
  * (lower case, ASCII digits); see docs/RECOGNIZERS.md for the scoring
  * model. All test values are synthetic.
  */
-import { patternRecognizer, type ValidatorResult } from "@determask/core";
+import { patternRecognizer, type ValidatorResult } from "@platno/determask-core";
 import { isMyKadDate, MYKAD_PB_CODES } from "./validators.js";
 
 const MY = ["ms-MY", "en-MY"];

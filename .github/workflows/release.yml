@@ -67,7 +67,7 @@ jobs:
           DIST_TAG: ${{ steps.version.outputs.dist-tag }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          for tgz in release/determask-core-*.tgz release/determask-pack-*.tgz; do
+          for tgz in release/platno-determask-core-*.tgz release/platno-determask-pack-*.tgz; do
             name=$(tar -xOzf "$tgz" package/package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).name')
             if npm view "$name@$version" version >/dev/null 2>&1; then
               echo "$name@$version is already on npm; skipping"

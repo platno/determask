@@ -1,13 +1,13 @@
-# @determask/pack-sr
+# @platno/determask-pack-sr
 
 Serbian locale pack (`sr-RS`, `sr-Latn-RS`, `sr-Cyrl-RS`): the personal
 identification number, tax and bank account numbers, the health insurance
 number, and phone numbers — in Latin and Cyrillic. Load it with
-[`@determask/pack-core`](https://github.com/platno/determask/tree/main/packages/pack-core) for email, URL, IP, card and IBAN.
+[`@platno/determask-pack-core`](https://github.com/platno/determask/tree/main/packages/pack-core) for email, URL, IP, card and IBAN.
 
 ```ts
-import { createEngine } from "@determask/core";
-import { srPack } from "@determask/pack-sr";
+import { createEngine } from "@platno/determask-core";
+import { srPack } from "@platno/determask-pack-sr";
 
 const engine = createEngine({ configVersion: 1, locales: { primary: "sr-RS" } }, { packs: [srPack] });
 ```

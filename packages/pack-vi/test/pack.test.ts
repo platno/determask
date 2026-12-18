@@ -1,4 +1,4 @@
-import { checkExamples, createEngine } from "@determask/core";
+import { checkExamples, createEngine } from "@platno/determask-core";
 import { describe, expect, it } from "vitest";
 import { CCCD_PROVINCE_CODES, isCccd, isMst, viPack } from "../src/index.js";
 
@@ -6,7 +6,7 @@ const engine = createEngine({ configVersion: 1, locales: { primary: "vi-VN" } },
 const found = (text: string) =>
   engine.analyze(text).findings.map((f) => `${f.entity}:${text.slice(f.start, f.end)}`);
 
-describe("@determask/pack-vi — pack contract", () => {
+describe("@platno/determask-pack-vi — pack contract", () => {
   it("is identified by its package name and serves vi-VN", () => {
     expect(viPack.id).toBe("pack-vi");
     expect(viPack.locales).toEqual(["vi-VN"]);

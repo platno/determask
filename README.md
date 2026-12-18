@@ -95,9 +95,9 @@ gender cues.
 ## Install
 
 ```sh
-npm install @determask/core@alpha @determask/pack-core@alpha
+npm install @platno/determask-core@alpha @platno/determask-pack-core@alpha
 # and the locale packs you need:
-npm install @determask/pack-vi@alpha @determask/pack-sr@alpha @determask/pack-sg@alpha @determask/pack-my@alpha
+npm install @platno/determask-pack-vi@alpha @platno/determask-pack-sr@alpha @platno/determask-pack-sg@alpha @platno/determask-pack-my@alpha
 ```
 
 ESM only, Node 22 or later, Bun or Deno; no runtime dependencies. Each
@@ -112,7 +112,7 @@ This example is executed, byte for byte, by the test suite
 Bun and Deno — if it stops being true, CI goes red.
 
 ```ts
-import { createEngine } from "@determask/core";
+import { createEngine } from "@platno/determask-core";
 
 const engine = createEngine({ configVersion: 1 }); // unknown keys throw — fail closed
 
@@ -154,8 +154,8 @@ numbers) with one placeholder map, reads each value with its property name
 as extra context, and withholds anything that is not plain JSON:
 
 ```ts
-import { createEngine, maskJson, restoreJson } from "@determask/core";
-import { corePack } from "@determask/pack-core";
+import { createEngine, maskJson, restoreJson } from "@platno/determask-core";
+import { corePack } from "@platno/determask-pack-core";
 
 const logs = createEngine({ configVersion: 1 }, { packs: [corePack] });
 const { value, map } = maskJson(logs, { user: { email: "an@example.vn" }, note: "mail an@example.vn" });

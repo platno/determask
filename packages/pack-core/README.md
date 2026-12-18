@@ -1,11 +1,11 @@
-# @determask/pack-core
+# @platno/determask-pack-core
 
 Locale-independent recognizers. They serve every locale (`"*"`), so load
 this pack next to whichever locale packs you use.
 
 ```ts
-import { createEngine } from "@determask/core";
-import { corePack } from "@determask/pack-core";
+import { createEngine } from "@platno/determask-core";
+import { corePack } from "@platno/determask-pack-core";
 
 const engine = createEngine({ configVersion: 1 }, { packs: [corePack] });
 ```
@@ -76,4 +76,4 @@ A validated card carries `attrs.brand` (`visa`, `mastercard`, `amex`,
   embedded IPv4 tail as one span (the two recognizers' spans are joined by
   the union, so nothing leaks).
 - The NAPAS domestic card range (9704) — whether its cards satisfy Luhn is
-  unverified; it belongs in `@determask/pack-vi` once settled.
+  unverified; it belongs in `@platno/determask-pack-vi` once settled.

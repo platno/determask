@@ -2,7 +2,7 @@
 /**
  * Release check: the pushed tag must name the version every package has,
  * and the npm dist-tag follows from it — a pre-release (`0.1.0-alpha.0`)
- * goes out under its identifier (`alpha`), so `npm install @determask/core`
+ * goes out under its identifier (`alpha`), so `npm install @platno/determask-core`
  * never picks up a pre-release by accident; a plain version goes out as
  * `latest`.
  *

@@ -4,7 +4,7 @@
  * insurance card (BHYT), the social insurance number (BHXH) and phone
  * numbers. See README.md for sources and what is not covered yet.
  */
-import type { Pack } from "@determask/core";
+import type { Pack } from "@platno/determask-core";
 import { healthInsuranceCard, legacyIdCard, personalId, phone, socialInsuranceNumber, taxCode } from "./recognizers.js";
 
 export { healthInsuranceCard, legacyIdCard, personalId, phone, socialInsuranceNumber, taxCode } from "./recognizers.js";

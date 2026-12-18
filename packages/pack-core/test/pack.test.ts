@@ -1,4 +1,4 @@
-import { checkExamples, createEngine } from "@determask/core";
+import { checkExamples, createEngine } from "@platno/determask-core";
 import { describe, expect, it } from "vitest";
 import { cardBrand, corePack, iban, ibanChecksum, isIPv4, isIPv6, luhn } from "../src/index.js";
 
@@ -6,7 +6,7 @@ const engine = createEngine({ configVersion: 1 }, { packs: [corePack] });
 const found = (text: string) =>
   engine.analyze(text).findings.map((f) => `${f.entity}:${text.slice(f.start, f.end)}`);
 
-describe("@determask/pack-core — pack contract", () => {
+describe("@platno/determask-pack-core — pack contract", () => {
   it("is identified by its package name and serves every locale", () => {
     expect(corePack.id).toBe("pack-core");
     expect(corePack.locales).toEqual(["*"]);

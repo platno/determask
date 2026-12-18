@@ -41,7 +41,7 @@ try {
   const tarballs = join(work, "tarballs");
   const project = join(work, "project");
   mkdirSync(tarballs);
-  mkdirSync(join(project, "node_modules", "@determask"), { recursive: true });
+  mkdirSync(join(project, "node_modules", "@platno"), { recursive: true });
 
   // A folder without a manifest (build output left by another branch) is not a package.
   const packages = readdirSync(packagesDir)
@@ -82,7 +82,7 @@ try {
     if (manifest.version !== version) fail(`${name}: version ${manifest.version}, expected ${version}`);
     for (const [dep, range] of Object.entries(manifest.dependencies ?? {})) {
       if (String(range).startsWith("workspace:")) fail(`${name}: dependency ${dep} is still ${range}`);
-      else if (dep.startsWith("@determask/") && range !== version) fail(`${name}: depends on ${dep}@${range}, not ${version}`);
+      else if (dep.startsWith("@platno/determask-") && range !== version) fail(`${name}: depends on ${dep}@${range}, not ${version}`);
     }
     if (typeof manifest.repository?.directory !== "string") fail(`${name}: repository.directory is missing`);
     if (manifest.publishConfig?.provenance !== true) fail(`${name}: publishConfig.provenance is not true`);
@@ -97,22 +97,22 @@ try {
     }
 
     cpSync(pkgRoot, join(project, "node_modules", ...name.split("/")), { recursive: true });
-    if (name.startsWith("@determask/pack-")) packNames.push(name);
+    if (name.startsWith("@platno/determask-pack-")) packNames.push(name);
     console.log(`  ${name}@${manifest.version}: ${files.length} files`);
   }
 
   // The smoke test, importing the package by name instead of from the repository.
   const smoke = readFileSync(join(root, "scripts", "smoke.mjs"), "utf8");
-  const byName = smoke.replace('from "../packages/core/dist/index.js"', 'from "@determask/core"');
+  const byName = smoke.replace('from "../packages/core/dist/index.js"', 'from "@platno/determask-core"');
   if (byName === smoke) fail("smoke.mjs no longer imports ../packages/core/dist/index.js; update verify-pack");
   writeFileSync(join(project, "smoke.mjs"), byName);
   writeFileSync(
     join(project, "packs.mjs"),
-    `import { createEngine } from "@determask/core";
-import { corePack } from "@determask/pack-core";
-import { viPack } from "@determask/pack-vi";
-import { srPack } from "@determask/pack-sr";
-import { sgPack } from "@determask/pack-sg";
+    `import { createEngine } from "@platno/determask-core";
+import { corePack } from "@platno/determask-pack-core";
+import { viPack } from "@platno/determask-pack-vi";
+import { srPack } from "@platno/determask-pack-sr";
+import { sgPack } from "@platno/determask-pack-sg";
 const engine = createEngine({ configVersion: 1 }, { packs: [corePack, viPack, srPack, sgPack] });
 const text = "a@b.io CCCD 001099012345 JMBG 0101990710008 NRIC S1234567D";
 const { findings } = engine.analyze(text);
@@ -121,7 +121,7 @@ const want = "⟦EMAIL_ADDRESS_1⟧ CCCD ⟦VN_PERSONAL_ID_1⟧ JMBG ⟦RS_PERSO
 if (out !== want) { console.error("FAIL packs by name\\n  expected " + want + "\\n  actual   " + out); process.exit(1); }
 
 // Every packed pack, imported by name, passes its recognizers' own examples.
-import { checkExamples } from "@determask/core";
+import { checkExamples } from "@platno/determask-core";
 for (const name of ${JSON.stringify(packNames)}) {
   const packs = Object.values(await import(name)).filter((v) => v && typeof v === "object" && Array.isArray(v.recognizers));
   if (packs.length === 0) { console.error("FAIL " + name + " exports no pack"); process.exit(1); }
@@ -139,8 +139,8 @@ console.log("packs: OK by package name, " + ${JSON.stringify(packNames)}.length 
   // "default" export condition: on Node 22 or later, require() of these ES modules must work.
   writeFileSync(
     join(project, "require.cjs"),
-    `const { createEngine } = require("@determask/core");
-const { corePack } = require("@determask/pack-core");
+    `const { createEngine } = require("@platno/determask-core");
+const { corePack } = require("@platno/determask-pack-core");
 const engine = createEngine({ configVersion: 1 }, { packs: [corePack] });
 const text = "a@b.io";
 const out = engine.anonymize(text, engine.analyze(text).findings).text;

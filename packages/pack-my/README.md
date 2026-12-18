@@ -1,12 +1,12 @@
-# @determask/pack-my
+# @platno/determask-pack-my
 
 Malaysian locale pack (`ms-MY`, `en-MY`): the MyKad number, phone numbers
-and passports. Load it with [`@determask/pack-core`](https://github.com/platno/determask/tree/main/packages/pack-core) for
+and passports. Load it with [`@platno/determask-pack-core`](https://github.com/platno/determask/tree/main/packages/pack-core) for
 email, URL, IP, card and IBAN.
 
 ```ts
-import { createEngine } from "@determask/core";
-import { myPack } from "@determask/pack-my";
+import { createEngine } from "@platno/determask-core";
+import { myPack } from "@platno/determask-pack-my";
 
 const engine = createEngine({ configVersion: 1, locales: { primary: "ms-MY" } }, { packs: [myPack] });
 ```

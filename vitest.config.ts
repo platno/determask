@@ -6,7 +6,7 @@ export default defineConfig({
     // Tests exercise the TypeScript source, so coverage maps to real lines.
     alias: Object.fromEntries(
       ["core", "pack-core", "pack-vi", "pack-sr", "pack-sg"].map((pkg) => [
-        `@determask/${pkg}`,
+        `@platno/determask-${pkg}`,
         fileURLToPath(new URL(`./packages/${pkg}/src/index.ts`, import.meta.url)),
       ]),
     ),

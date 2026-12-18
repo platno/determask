@@ -3,7 +3,7 @@
  * numbers, LBO and phone numbers. See README.md for sources and what is not
  * covered yet.
  */
-import type { Pack } from "@determask/core";
+import type { Pack } from "@platno/determask-core";
 import { bankAccount, jmbg, lbo, phone, pib } from "./recognizers.js";
 
 export { bankAccount, jmbg, lbo, phone, pib } from "./recognizers.js";

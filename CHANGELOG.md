@@ -7,11 +7,12 @@ version may change the API.
 
 ## [0.1.0-alpha.0] — 2026-11-30
 
-The first published version. Every package is new. Each package loads
+The first published version, under the owner's npm organisation: every
+package is `@platno/determask-*`. Every package is new. Each package loads
 with `import` and, on Node 22 or later, with `require()`: its export map
 has a `default` condition, so CommonJS loaders such as tsx resolve it.
 
-### @determask/core
+### @platno/determask-core
 
 - `createEngine(config, { packs, recognizers })` with `analyze` →
   `anonymize` → `restore`. Unknown config keys, bad entity ids and bad
@@ -58,13 +59,13 @@ has a `default` condition, so CommonJS loaders such as tsx resolve it.
 
 ### Locale packs
 
-- `@determask/pack-core`: email (quoted local parts too, #13), URL, IPv4,
+- `@platno/determask-pack-core`: email (quoted local parts too, #13), URL, IPv4,
   IPv6, payment card (Luhn and IIN brand), IBAN (MOD 97-10).
-- `@determask/pack-vi`: CCCD, legacy CMND, MST tax code, BHYT, BHXH, phones.
-- `@determask/pack-sr`: JMBG, PIB, bank account (MOD 97), LBO, phones.
-- `@determask/pack-sg`: NRIC/FIN (an unverified check letter is still
+- `@platno/determask-pack-vi`: CCCD, legacy CMND, MST tax code, BHYT, BHXH, phones.
+- `@platno/determask-pack-sr`: JMBG, PIB, bank account (MOD 97), LBO, phones.
+- `@platno/determask-pack-sg`: NRIC/FIN (an unverified check letter is still
   masked), postal codes, phones, passports.
-- `@determask/pack-my`: MyKad (date of birth and JPN place-of-birth codes;
+- `@platno/determask-pack-my`: MyKad (date of birth and JPN place-of-birth codes;
   an unlisted code is still masked), phones, passports (#16).
 
 ### Not in this version

@@ -3,7 +3,7 @@
  * (lower case, accents stripped, đ→d, ASCII digits); see
  * docs/RECOGNIZERS.md for the scoring model. All test values are synthetic.
  */
-import { patternRecognizer } from "@determask/core";
+import { patternRecognizer } from "@platno/determask-core";
 import { isCccd, isMst } from "./validators.js";
 
 const VI = ["vi-VN"];

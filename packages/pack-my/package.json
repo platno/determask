@@ -1,5 +1,5 @@
 {
-  "name": "@determask/pack-my",
+  "name": "@platno/determask-pack-my",
   "version": "0.1.0-alpha.0",
   "description": "Malaysian locale pack for determask: MyKad (NRIC), phones, passports.",
   "license": "Apache-2.0",
@@ -38,7 +38,7 @@
     "test": "vitest run --root ../.. packages/pack-my/"
   },
   "dependencies": {
-    "@determask/core": "workspace:*"
+    "@platno/determask-core": "workspace:*"
   },
   "publishConfig": {
     "access": "public",

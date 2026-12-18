@@ -1,5 +1,5 @@
 {
-  "name": "@determask/pack-vi",
+  "name": "@platno/determask-pack-vi",
   "version": "0.1.0-alpha.0",
   "description": "Vietnamese locale pack for determask: CCCD, legacy CMND, MST tax code, BHYT and BHXH insurance numbers, phones.",
   "license": "Apache-2.0",
@@ -38,7 +38,7 @@
     "test": "vitest run --root ../.. packages/pack-vi/"
   },
   "dependencies": {
-    "@determask/core": "workspace:*"
+    "@platno/determask-core": "workspace:*"
   },
   "publishConfig": {
     "access": "public",
