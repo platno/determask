@@ -1,12 +1,12 @@
-# @determask/pack-vi
+# @platno/determask-pack-vi
 
 Vietnamese locale pack (`vi-VN`): personal and insurance identifiers, the
 enterprise tax code, and phone numbers. Load it with
-[`@determask/pack-core`](https://github.com/platno/determask/tree/main/packages/pack-core) for email, URL, IP, card and IBAN.
+[`@platno/determask-pack-core`](https://github.com/platno/determask/tree/main/packages/pack-core) for email, URL, IP, card and IBAN.
 
 ```ts
-import { createEngine } from "@determask/core";
-import { viPack } from "@determask/pack-vi";
+import { createEngine } from "@platno/determask-core";
+import { viPack } from "@platno/determask-pack-vi";
 
 const engine = createEngine({ configVersion: 1, locales: { primary: "vi-VN" } }, { packs: [viPack] });
 ```

@@ -3,7 +3,7 @@
  * IBAN. They serve every locale ("*"). See README.md for what each detects
  * and the primary source behind each validator.
  */
-import type { Pack } from "@determask/core";
+import type { Pack } from "@platno/determask-core";
 import { creditCard, email, iban, ipv4, ipv6, url } from "./recognizers.js";
 
 export { creditCard, email, iban, ipv4, ipv6, url } from "./recognizers.js";

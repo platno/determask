@@ -3,8 +3,8 @@
  * SDK hands to beforeSend. No Sentry dependency: the hook is a plain
  * function from event to event-or-null.
  */
-import { createEngine, WithheldError } from "@determask/core";
-import { corePack } from "@determask/pack-core";
+import { createEngine, WithheldError } from "@platno/determask-core";
+import { corePack } from "@platno/determask-pack-core";
 import { describe, expect, it } from "vitest";
 import { createMaskEvent, maskEvent } from "./before-send.js";
 

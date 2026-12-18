@@ -2,7 +2,7 @@
  * Malaysian locale pack (ms-MY, en-MY): the MyKad number, phone numbers
  * and passports. See README.md for sources and what is not covered yet.
  */
-import type { Pack } from "@determask/core";
+import type { Pack } from "@platno/determask-core";
 import { nric, passport, phone } from "./recognizers.js";
 
 export { nric, passport, phone } from "./recognizers.js";

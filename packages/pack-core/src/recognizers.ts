@@ -3,7 +3,7 @@
  * IBAN. Patterns are written against the FOLDED view (lower case, ASCII
  * digits); see docs/RECOGNIZERS.md for the scoring model.
  */
-import { patternRecognizer, type Recognizer, type Span, type TextViews } from "@determask/core";
+import { patternRecognizer, type Recognizer, type Span, type TextViews } from "@platno/determask-core";
 import { ASSET_EXTENSIONS, cardBrand, ibanChecksum, isIPv4, isIPv6, luhn } from "./validators.js";
 
 const ANY = ["*"];

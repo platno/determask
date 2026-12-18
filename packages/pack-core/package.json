@@ -1,5 +1,5 @@
 {
-  "name": "@determask/pack-core",
+  "name": "@platno/determask-pack-core",
   "version": "0.1.0-alpha.0",
   "description": "Locale-independent recognizers for determask: email, URL, IPv4/IPv6, payment card (Luhn), IBAN (MOD 97).",
   "license": "Apache-2.0",
@@ -38,7 +38,7 @@
     "test": "vitest run --root ../.. packages/pack-core/"
   },
   "dependencies": {
-    "@determask/core": "workspace:*"
+    "@platno/determask-core": "workspace:*"
   },
   "publishConfig": {
     "access": "public",

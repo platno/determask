@@ -1,12 +1,12 @@
-# @determask/pack-sg
+# @platno/determask-pack-sg
 
 Singapore locale pack (`en-SG`): NRIC/FIN, postal codes, phone numbers and
-passports. Load it with [`@determask/pack-core`](https://github.com/platno/determask/tree/main/packages/pack-core) for email,
+passports. Load it with [`@platno/determask-pack-core`](https://github.com/platno/determask/tree/main/packages/pack-core) for email,
 URL, IP, card and IBAN.
 
 ```ts
-import { createEngine } from "@determask/core";
-import { sgPack } from "@determask/pack-sg";
+import { createEngine } from "@platno/determask-core";
+import { sgPack } from "@platno/determask-pack-sg";
 
 const engine = createEngine({ configVersion: 1, locales: { primary: "en-SG" } }, { packs: [sgPack] });
 ```

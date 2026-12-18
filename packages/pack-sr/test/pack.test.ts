@@ -1,4 +1,4 @@
-import { checkExamples, createEngine } from "@determask/core";
+import { checkExamples, createEngine } from "@platno/determask-core";
 import { describe, expect, it } from "vitest";
 import { isJmbg, isPib, isRsAccount, srPack } from "../src/index.js";
 
@@ -8,7 +8,7 @@ const found = (text: string, locale?: string) =>
     .analyze(text, locale === undefined ? {} : { locale })
     .findings.map((f) => `${f.entity}:${text.slice(f.start, f.end)}`);
 
-describe("@determask/pack-sr — pack contract", () => {
+describe("@platno/determask-pack-sr — pack contract", () => {
   it("is identified by its package name and serves Serbian in both scripts", () => {
     expect(srPack.id).toBe("pack-sr");
     expect(srPack.locales).toEqual(["sr-RS", "sr-Latn-RS", "sr-Cyrl-RS"]);

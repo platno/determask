@@ -26,8 +26,8 @@
  * carries the transaction name, so it is masked together with the event.
  * Everything else under the field is passed through untouched.
  */
-import { createEngine, maskJson, type Engine } from "@determask/core";
-import { corePack } from "@determask/pack-core";
+import { createEngine, maskJson, type Engine } from "@platno/determask-core";
+import { corePack } from "@platno/determask-pack-core";
 
 /** The shape every Sentry hook shares, without depending on @sentry/*. */
 type Hook = <T extends object>(item: T, hint?: unknown) => T | null;

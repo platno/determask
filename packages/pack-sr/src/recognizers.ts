@@ -6,7 +6,7 @@
  * are written against the FOLDED view (lower case, marks stripped — č, ć,
  * š, ž fold to c, c, s, z and đ to d). All test values are synthetic.
  */
-import { patternRecognizer } from "@determask/core";
+import { patternRecognizer } from "@platno/determask-core";
 import { isJmbg, isPib, isRsAccount } from "./validators.js";
 
 const SR = ["sr-RS", "sr-Latn-RS", "sr-Cyrl-RS"];

@@ -395,7 +395,7 @@ describe("README — the API sketch runs exactly as documented", () => {
 
   it("masks structured data with one map, as the maskJson example shows", async () => {
     // The README example loads pack-core; a core test imports it only here.
-    const { corePack } = await import("@determask/pack-core");
+    const { corePack } = await import("@platno/determask-pack-core");
     const logs = createEngine({ configVersion: 1 }, { packs: [corePack] });
     const input = { user: { email: "an@example.vn" }, note: "mail an@example.vn" };
     const { value, map } = maskJson(logs, input);

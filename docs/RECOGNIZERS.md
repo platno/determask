@@ -2,12 +2,12 @@
 
 A recognizer is data. You describe an identifier — its patterns, how to
 validate a candidate, which words make it more or less likely — and
-`patternRecognizer` from `@determask/core` turns that into something the
+`patternRecognizer` from `@platno/determask-core` turns that into something the
 engine runs. Every locale pack is built this way, and so is any recognizer
 you write for your own data.
 
 ```ts
-import { patternRecognizer } from "@determask/core";
+import { patternRecognizer } from "@platno/determask-core";
 
 export const mrn = patternRecognizer({
   id: "site.mrn",

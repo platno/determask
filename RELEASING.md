@@ -13,8 +13,10 @@ All six packages (`core`, `pack-core`, `pack-vi`, `pack-sr`, `pack-sg`,
 
 ## One-time setup (the owner)
 
-1. **npm organisation.** On npmjs.com, create the organisation `determask`
-   (free for public packages); it owns the `@determask` scope. Use an npm
+1. **npm organisation.** The packages live in the owner's npm organisation
+   `platno` (free for public packages), which owns the `@platno` scope and
+   will hold the owner's other public packages too; create it on npmjs.com
+   if it does not exist yet. Use an npm
    account with two-factor authentication on. Do not turn on an
    organisation policy that forbids tokens before the first release: the
    first release publishes with one.
@@ -34,7 +36,7 @@ therefore uses a short-lived token, deleted right after.
 
 1. On npmjs.com: *Access Tokens → Generate New Token → Granular Access
    Token*.
-   - *Packages and scopes*: **Read and write**, on the `@determask` scope
+   - *Packages and scopes*: **Read and write**, on the `@platno` scope
      if the list offers it, otherwise *All packages*.
    - *Bypass 2FA*: **on**. CI cannot answer a 2FA prompt. npm removes
      direct publishing with such tokens in January 2027
@@ -68,7 +70,7 @@ tag.
 
    ```sh
    for p in core pack-core pack-vi pack-sr pack-sg pack-my; do
-     npm trust github "@determask/$p" --file release.yml --repo platno/determask --env npm --allow-publish
+     npm trust github "@platno/determask-$p" --file release.yml --repo platno/determask --env npm --allow-publish
    done
    ```
 
@@ -94,9 +96,9 @@ tag.
 4. Verify:
 
    ```sh
-   npm view @determask/core@alpha version
+   npm view @platno/determask-core@alpha version
    mkdir /tmp/dm && cd /tmp/dm && npm init -y >/dev/null
-   npm install @determask/core@alpha @determask/pack-core@alpha
+   npm install @platno/determask-core@alpha @platno/determask-pack-core@alpha
    npm audit signatures   # provenance and registry signatures
    ```
 
@@ -107,7 +109,7 @@ tag.
 
 A pre-release version (`0.1.0-alpha.0`, `0.2.0-rc.1`) is published under
 its identifier as the dist-tag (`alpha`, `rc`), so a plain
-`npm install @determask/core` never installs it. A version without a
+`npm install @platno/determask-core` never installs it. A version without a
 pre-release part is published as `latest`.
 
 ## When something goes wrong
@@ -116,7 +118,7 @@ pre-release part is published as `latest`.
   npm are skipped.
 - **A bad version is out.** Do not unpublish. Publish a fixed version and
   deprecate the bad one:
-  `npm deprecate @determask/core@0.1.0-alpha.0 "use 0.1.0-alpha.1"`.
+  `npm deprecate @platno/determask-core@0.1.0-alpha.0 "use 0.1.0-alpha.1"`.
 - **The tag points at the wrong commit.** The workflow refuses a commit
   that is not on `main`. If the commit is on `main` but wrong, and nothing
   has been published yet, delete the tag (`git push origin :refs/tags/v…`)

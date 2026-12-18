@@ -1,5 +1,5 @@
 {
-  "name": "@determask/pack-sr",
+  "name": "@platno/determask-pack-sr",
   "version": "0.1.0-alpha.0",
   "description": "Serbian locale pack for determask: JMBG, PIB tax number, bank account (MOD 97), LBO health insurance number, phones.",
   "license": "Apache-2.0",
@@ -38,7 +38,7 @@
     "test": "vitest run --root ../.. packages/pack-sr/"
   },
   "dependencies": {
-    "@determask/core": "workspace:*"
+    "@platno/determask-core": "workspace:*"
   },
   "publishConfig": {
     "access": "public",

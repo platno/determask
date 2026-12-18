@@ -3,7 +3,7 @@
  * (lower case, ASCII digits); see docs/RECOGNIZERS.md for the scoring
  * model. All test values are synthetic.
  */
-import { patternRecognizer } from "@determask/core";
+import { patternRecognizer } from "@platno/determask-core";
 import { isPostalCode, nricCheckLetter } from "./validators.js";
 
 const SG = ["en-SG"];

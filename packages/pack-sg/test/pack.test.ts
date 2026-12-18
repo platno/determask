@@ -1,4 +1,4 @@
-import { checkExamples, createEngine } from "@determask/core";
+import { checkExamples, createEngine } from "@platno/determask-core";
 import { describe, expect, it } from "vitest";
 import { isPostalCode, nricCheckLetter, sgPack } from "../src/index.js";
 
@@ -6,7 +6,7 @@ const engine = createEngine({ configVersion: 1, locales: { primary: "en-SG" } },
 const found = (text: string) =>
   engine.analyze(text).findings.map((f) => `${f.entity}:${text.slice(f.start, f.end)}`);
 
-describe("@determask/pack-sg — pack contract", () => {
+describe("@platno/determask-pack-sg — pack contract", () => {
   it("is identified by its package name and serves en-SG", () => {
     expect(sgPack.id).toBe("pack-sg");
     expect(sgPack.locales).toEqual(["en-SG"]);
