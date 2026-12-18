@@ -7,7 +7,9 @@ version may change the API.
 
 ## [0.1.0-alpha.0] — 2026-11-30
 
-The first published version. Every package is new.
+The first published version. Every package is new. Each package loads
+with `import` and, on Node 22 or later, with `require()`: its export map
+has a `default` condition, so CommonJS loaders such as tsx resolve it.
 
 ### @determask/core
 
