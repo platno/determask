@@ -24,6 +24,13 @@
  *
  * Every folded code unit maps back to the original code point that
  * produced it, so matches on the folded view yield original offsets (D3).
+ *
+ * The "digits" view is the same text for numeric patterns: on top of the
+ * above, each run of separators BETWEEN TWO DIGITS becomes one "-", which
+ * maps back to the whole run. "(0912) 345.678" and "0912 - 345 - 678" both
+ * read "0912-345-678", so a pattern needs one optional "-" per gap. The run
+ * is not removed: that would glue "12 0912345678" into one longer number
+ * and hide the phone.
  */
 import type { FoldedView } from "./types.js";
 
@@ -76,7 +83,38 @@ function asciiDigit(ch: string): string {
   return value;
 }
 
-export function foldText(original: string): FoldedView {
+/** What a number may be grouped with (as for known values), between two digits. */
+const DIGIT_SEPARATORS = /(?<=\d)[ .\-/()]+(?=\d)/gu;
+
+/** Fold each separator run between two digits to one "-", keeping the offset map. */
+function foldSeparators(view: FoldedView): FoldedView {
+  let out = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let from = 0;
+  const keepUntil = (to: number): void => {
+    out += view.text.slice(from, to);
+    for (let i = from; i < to; i++) {
+      starts.push(view.starts[i] as number);
+      ends.push(view.ends[i] as number);
+    }
+  };
+  for (const run of view.text.matchAll(DIGIT_SEPARATORS)) {
+    keepUntil(run.index);
+    from = run.index + run[0].length;
+    out += "-";
+    starts.push(view.starts[run.index] as number);
+    ends.push(view.ends[from - 1] as number);
+  }
+  keepUntil(view.text.length);
+  return { text: out, starts, ends };
+}
+
+/**
+ * The matching view of `original`: `"text"` (default) for words and names,
+ * `"digits"` for numeric patterns, with number separators folded too.
+ */
+export function foldText(original: string, view: "text" | "digits" = "text"): FoldedView {
   let out = "";
   // Never read `out` while building it: out.endsWith() flattens V8's rope
   // string on every call, which made folding quadratic in the text length.
@@ -123,7 +161,8 @@ export function foldText(original: string): FoldedView {
     i += cpLen;
   }
 
-  return { text: out, starts, ends };
+  const folded = { text: out, starts, ends };
+  return view === "digits" ? foldSeparators(folded) : folded;
 }
 
 /** Fold a known value for matching: same folding, trimmed. */

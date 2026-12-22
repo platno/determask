@@ -17,6 +17,7 @@ import {
   checkExamples,
   ConfigError,
   createEngine,
+  foldText,
   maskJson,
   patternRecognizer,
   restoreJson,
@@ -26,6 +27,9 @@ import {
   type Span,
 } from "../src/index.js";
 import { createStreamRestorer } from "../src/index.js";
+import { keywordPrefilter } from "../src/ahoCorasick.js";
+import { compileValues } from "../src/knownValues.js";
+import type { Rule } from "../src/rules.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const config = { configVersion: 1 } as const;
@@ -106,7 +110,28 @@ describe("README — design paragraph", () => {
     });
     expect(findings.map((f) => f.entity)).toEqual(["PHONE_NUMBER", "PERSON"]);
   });
-  it.todo("R9 a digit/punctuation view feeds numeric PATTERN recognizers, not only known values (M1)");
+  it("R9 a digit/punctuation view feeds numeric PATTERN recognizers, not only known values", () => {
+    const phone = patternRecognizer({
+      id: "claims.phone",
+      entity: "PHONE_NUMBER",
+      locales: ["*"],
+      patterns: [{ name: "phone", regex: "(?<!\\d)0\\d{3}-?\\d{3}-?\\d{3}(?!\\d)", score: 1 }],
+      examples: { match: ["⟪0912-345-678⟫"], noMatch: ["0912"] },
+    });
+    const onDigits: Recognizer = {
+      ...phone,
+      analyze: ({ original }, ctx) => phone.analyze({ original, folded: foldText(original, "digits") }, ctx),
+    };
+    const engine = createEngine(config, { recognizers: [onDigits] });
+    const text = "😀 Giường 12 0912 345 678; 0913.345.678; 0914 – 345 – 678; (0915) 345-678.";
+    const { findings } = engine.analyze(text);
+    expect(findings.map((f) => text.slice(f.start, f.end))).toEqual([
+      "0912 345 678",
+      "0913.345.678",
+      "0914 – 345 – 678",
+      "0915) 345-678",
+    ]);
+  });
 
   it.todo("R10 built-in patterns are ReDoS-safe: static lint plus the n-vs-4n timing gate on real patterns (M1)");
   it.todo("R11 user-supplied patterns run on a linear-time engine (re2js) (M1)");
@@ -197,7 +222,25 @@ describe("ARCHITECTURE — decisions", () => {
     expect(engine.analyze("Banana", { knownValues: { PERSON: ["Ana"] } }).findings).toEqual([]);
   });
 
-  it.todo("D6 dictionaries and known values match through a code-point Aho-Corasick automaton (M1)");
+  it("D6 dictionaries and known values match through a code-point Aho-Corasick automaton", () => {
+    // Combining marks, astral characters and Vietnamese diacritics, in original offsets.
+    const text = "😀 Tra\u0302\u0300n Thi\u0323 Hoa\u0300, 𠀀𠀁 và ĐỖ AN";
+    const names = ["Trần Thị Hoà", "𠀀𠀁", "Đỗ An"];
+    const surfaces = ["Tra\u0302\u0300n Thi\u0323 Hoa\u0300", "𠀀𠀁", "ĐỖ AN"];
+    const { findings } = createEngine(config).analyze(text, { knownValues: { PERSON: names } });
+    expect(findings.map((f) => text.slice(f.start, f.end))).toEqual(surfaces);
+    // A dictionary is compiled once and finds the same offsets, text after text.
+    const dictionary = compileValues(names);
+    for (const original of [text, `x ${text}`]) {
+      const matches = dictionary({ original, folded: foldText(original) });
+      expect(matches.map((m) => original.slice(m.start, m.end))).toEqual(surfaces);
+    }
+    // By code point: half of a surrogate pair is not an occurrence.
+    expect(createEngine(config).analyze("😀", { knownValues: { X: ["\ud83d"] } }).findings).toEqual([]);
+    // The keyword prefilter selects only what the text can concern.
+    expect([...keywordPrefilter([["CCCD"], ["hộ chiếu"], []])(foldText("Số HỘ CHIẾU: …").text)].sort()).toEqual([1, 2]);
+  });
+  it.todo("D6 the engine runs only the context-gated recognizers the keyword prefilter picks (M1)");
   const code = (over: Record<string, unknown> = {}) =>
     patternRecognizer({
       id: "claims.code",
@@ -218,7 +261,19 @@ describe("ARCHITECTURE — decisions", () => {
     expect(scores(code({ validate: () => ({ score: 0.9 }) }), "ab123")).toEqual([0.9]); // regraded
     expect(scores(code({ validate: () => false }), "code ab123")).toEqual([]); // rejected
   });
-  it.todo("D7 ordered rule sets (hotword, exclusion, adjustment) clamped at each step, Google-style (M1)");
+  it("D7 ordered rule sets (hotword, exclusion, adjustment) clamped at each step, Google-style", () => {
+    const sure = code({ patterns: [{ name: "code", regex: "ab\\d{3}", score: 1 }] });
+    const ruled = (text: string, ...rules: Rule[]) =>
+      createEngine({ ...config, ruleSets: [{ entities: ["TEST_CODE"], rules }] }, { recognizers: [sure] })
+        .analyze(text)
+        .findings.map((f) => f.score);
+    const up: Rule = { type: "adjustment", levels: 1 };
+    const down: Rule = { type: "adjustment", levels: -1 };
+    expect(ruled("ab123", up, down)).toEqual([0.75]); // VERY_LIKELY +1 -1 is LIKELY: clamped at each step
+    expect(ruled("ab123", down, up)).toEqual([1]); // the order changes the result
+    expect(ruled("lot ab123", up, { type: "hotword", words: ["lot"], levels: -2 })).toEqual([0.5]);
+    expect(ruled("ab123 ab456", { type: "exclusion", values: ["AB123"] }, up)).toEqual([1]); // ab123 dropped for good
+  });
 
   it("D8 context matches whole words; negative words count only before the value, and only when they are the nearest label; windows stop at the nearest number", () => {
     expect(scores(code(), "barcode ab123")).toEqual([]); // not a whole word

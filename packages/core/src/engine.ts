@@ -3,9 +3,9 @@
  *
  * v0 slice: the known-values recognizer (D11), pluggable recognizers and
  * locale packs (D2/D15), the placeholder operator with document-scoped
- * consistency (D18), union overlap resolution (D10), and strict restore.
- * Pattern recognizers, scoring rule sets, the protected layer and the
- * residual check arrive in M1/M2 — see ROADMAP.md.
+ * consistency (D18), union overlap resolution (D10), ordered rule sets
+ * (D7, rules.ts), and strict restore. The protected layer and the residual
+ * check arrive in M2 — see ROADMAP.md.
  *
  * Fail-closed invariants enforced here (D14/D17/D18/D20):
  *   - unknown config keys, at any level, refuse to load;
@@ -23,6 +23,7 @@ import { ConfigError, RestoreError, WithheldError } from "./errors.js";
 import { foldText } from "./fold.js";
 import { matchKnownValues } from "./knownValues.js";
 import { propagate } from "./propagate.js";
+import { compileRuleSets, type RuleSetsConfig } from "./rules.js";
 import type {
   AnalyzeContext,
   AnalyzeOptions,
@@ -44,7 +45,7 @@ const PLACEHOLDER = /⟦[A-Z][A-Z0-9_]*_\d+⟧/gu;
 /** Entity ids (catalogue convention): SCREAMING_SNAKE. */
 const ENTITY_ID = /^[A-Z][A-Z0-9_]*$/;
 
-const KNOWN_CONFIG_KEYS = new Set(["configVersion", "name", "locales", "thresholds", "onError"]);
+const KNOWN_CONFIG_KEYS = new Set(["configVersion", "name", "locales", "thresholds", "ruleSets", "onError"]);
 const KNOWN_LOCALES_KEYS = new Set(["primary", "also"]);
 const KNOWN_THRESHOLD_KEYS = new Set(["default", "perEntity"]);
 
@@ -292,10 +293,11 @@ function assertDeclaredCoverage(config: EngineConfig, recognizers: readonly Reco
   }
 }
 
-export function createEngine(config: EngineConfig, options: EngineOptions = {}): Engine {
+export function createEngine(config: EngineConfig & RuleSetsConfig, options: EngineOptions = {}): Engine {
   validateConfig(config);
   const recognizers = collectRecognizers(options);
   assertDeclaredCoverage(config, recognizers);
+  const applyRuleSets = compileRuleSets(config.ruleSets, new Set(recognizers.flatMap((r) => r.entities)));
   const defaultThreshold = config.thresholds?.default ?? DEFAULT_THRESHOLD;
   const perEntity = config.thresholds?.perEntity ?? {};
   const threshold = (entity: string): number =>
@@ -308,13 +310,14 @@ export function createEngine(config: EngineConfig, options: EngineOptions = {}):
     // must still find a JMBG, not silently run the generic recognizers alone.
     const locale = requested !== undefined && recognizers.some((r) => madeFor(r, requested)) ? requested : undefined;
     const views: TextViews = { original: text, folded: foldText(text) };
-    const findings: Span[] = [];
+    const known: Span[] = [];
+    const detected: Span[] = [];
 
     if (analyzeOptions.knownValues !== undefined) {
       for (const entity of Object.keys(analyzeOptions.knownValues)) {
         assertEntityId(entity, "knownValues", WithheldError);
       }
-      findings.push(...matchKnownValues(views, analyzeOptions.knownValues));
+      known.push(...matchKnownValues(views, analyzeOptions.knownValues));
     }
 
     const ctx: AnalyzeContext = {
@@ -338,9 +341,12 @@ export function createEngine(config: EngineConfig, options: EngineOptions = {}):
         }
         assertEntityId(span.entity, `recognizer ${r.id}`, WithheldError);
       }
-      findings.push(...spans);
+      detected.push(...spans);
     }
 
+    // D7: rules run on the best-supported duplicate — clamping can tie two
+    // scores — and never on known values, which no rule may unmask.
+    const findings = [...known, ...applyRuleSets(dedupeSameType(detected), views)];
     const kept = dedupeSameType(findings).filter((f) => f.score >= threshold(f.entity));
     const all = dedupeSameType([...kept, ...propagate(views, kept)]);
     all.sort((a, b) => a.start - b.start || a.end - b.end);

@@ -7,6 +7,11 @@ version may change the API.
 
 ## [Unreleased]
 
+- Known values match by code point, through one Aho-Corasick automaton, and
+  a match includes the combining marks after its last letter: a decomposed
+  "Hoà" no longer leaves its accent in the masked text (D6).
+- `foldText(text, "digits")`: a view for numeric patterns that folds each separator run between two digits to one "-", with offsets back to the original text.
+- `@platno/determask-core`: `config.ruleSets` runs hotword, exclusion and adjustment rules in declared order, clamping the score to [0, 1] after each one.
 - CI checks that the built core gives byte-identical output on Node, Bun and in a headless browser, over a shared set of fixtures (`pnpm parity`).
 
 ## [0.1.0-alpha.0] — 2026-11-30
