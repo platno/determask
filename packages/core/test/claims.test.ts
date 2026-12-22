@@ -16,6 +16,7 @@ import {
   checkExamples,
   ConfigError,
   createEngine,
+  foldText,
   maskJson,
   patternRecognizer,
   restoreJson,
@@ -25,6 +26,8 @@ import {
   type Span,
 } from "../src/index.js";
 import { createStreamRestorer } from "../src/index.js";
+import { keywordPrefilter } from "../src/ahoCorasick.js";
+import { compileValues } from "../src/knownValues.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const config = { configVersion: 1 } as const;
@@ -190,7 +193,25 @@ describe("ARCHITECTURE — decisions", () => {
     expect(engine.analyze("Banana", { knownValues: { PERSON: ["Ana"] } }).findings).toEqual([]);
   });
 
-  it.todo("D6 dictionaries and known values match through a code-point Aho-Corasick automaton (M1)");
+  it("D6 dictionaries and known values match through a code-point Aho-Corasick automaton", () => {
+    // Combining marks, astral characters and Vietnamese diacritics, in original offsets.
+    const text = "😀 Tra\u0302\u0300n Thi\u0323 Hoa\u0300, 𠀀𠀁 và ĐỖ AN";
+    const names = ["Trần Thị Hoà", "𠀀𠀁", "Đỗ An"];
+    const surfaces = ["Tra\u0302\u0300n Thi\u0323 Hoa\u0300", "𠀀𠀁", "ĐỖ AN"];
+    const { findings } = createEngine(config).analyze(text, { knownValues: { PERSON: names } });
+    expect(findings.map((f) => text.slice(f.start, f.end))).toEqual(surfaces);
+    // A dictionary is compiled once and finds the same offsets, text after text.
+    const dictionary = compileValues(names);
+    for (const original of [text, `x ${text}`]) {
+      const matches = dictionary({ original, folded: foldText(original) });
+      expect(matches.map((m) => original.slice(m.start, m.end))).toEqual(surfaces);
+    }
+    // By code point: half of a surrogate pair is not an occurrence.
+    expect(createEngine(config).analyze("😀", { knownValues: { X: ["\ud83d"] } }).findings).toEqual([]);
+    // The keyword prefilter selects only what the text can concern.
+    expect([...keywordPrefilter([["CCCD"], ["hộ chiếu"], []])(foldText("Số HỘ CHIẾU: …").text)].sort()).toEqual([1, 2]);
+  });
+  it.todo("D6 the engine runs only the context-gated recognizers the keyword prefilter picks (M1)");
   const code = (over: Record<string, unknown> = {}) =>
     patternRecognizer({
       id: "claims.code",

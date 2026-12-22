@@ -5,6 +5,12 @@ All packages share one version. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the API.
 
+## [Unreleased]
+
+- Known values match by code point, through one Aho-Corasick automaton, and
+  a match includes the combining marks after its last letter: a decomposed
+  "Hoà" no longer leaves its accent in the masked text (D6).
+
 ## [0.1.0-alpha.0] — 2026-11-30
 
 The first published version, under the owner's npm organisation: every
