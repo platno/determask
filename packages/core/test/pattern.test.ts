@@ -56,8 +56,8 @@ describe("patternRecognizer — matching on the folded view", () => {
   });
 
   it("skips empty matches instead of looping forever", () => {
-    // (?=z) cannot match "" on its own, so it loads, but it matches zero-length before each z.
-    const spec = base({ patterns: [{ name: "opt", regex: "ab\\d{3}|(?=z)", score: 0.6 }] });
+    // \b cannot match "" on its own, so it loads, but it matches zero-length at each word edge.
+    const spec = base({ patterns: [{ name: "opt", regex: "ab\\d{3}|\\b", score: 0.6 }] });
     expect(find(spec, "x ab123 zz y")).toHaveLength(1);
   });
 
@@ -68,6 +68,20 @@ describe("patternRecognizer — matching on the folded view", () => {
       );
     }
     expect(() => patternRecognizer(base({ patterns: [{ name: "ok", regex: "\\d{3}", score: 0.6 }] }))).not.toThrow();
+  });
+
+  it("reports original offsets after an emoji and a CJK extension character", () => {
+    const text = "😀 𠀀 ĐỨC ab123, 𠀀😀ab456😀";
+    const spec = base({ patterns: [{ name: "code", regex: "ab\\d{3}(?!\\d)", score: 0.6 }] });
+    const spans = find(spec, text);
+    expect(spans.map((s) => [s.start, s.end])).toEqual([[10, 15], [21, 26]]);
+    expect(spans.map((s) => text.slice(s.start, s.end))).toEqual(["ab123", "ab456"]);
+  });
+
+  it("refuses a user pattern the linear-time engine cannot run, naming it", () => {
+    const spec = base({ patterns: [{ name: "ahead", regex: "ab(?=\\d)", score: 0.6 }] });
+    expect(() => patternRecognizer(spec)).toThrow(/^t\.code pattern ahead: not supported by the linear-time engine/);
+    expect(() => patternRecognizer(spec)).toThrow(ConfigError);
   });
 
   it("records the pattern in the trace", () => {

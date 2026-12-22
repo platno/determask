@@ -108,7 +108,28 @@ describe("README — design paragraph", () => {
   it.todo("R9 a digit/punctuation view feeds numeric PATTERN recognizers, not only known values (M1)");
 
   it.todo("R10 built-in patterns are ReDoS-safe: static lint plus the n-vs-4n timing gate on real patterns (M1)");
-  it.todo("R11 user-supplied patterns run on a linear-time engine (re2js) (M1)");
+  it("R11 user-supplied patterns run on a linear-time engine (re2js), with offsets correct after astral characters", () => {
+    const user = (regex: string) =>
+      patternRecognizer({
+        id: "claims.user",
+        entity: "USER_CODE",
+        locales: ["*"],
+        patterns: [{ name: "user", regex, score: 0.9 }],
+        examples: { match: ["⟪x⟫"], noMatch: ["y"] },
+      });
+    const analyze = (regex: string, text: string) =>
+      createEngine(config, { recognizers: [user(regex)] }).analyze(text).findings.map((f) => [f.start, f.end]);
+    // Catastrophic on a backtracking engine: about 2^30 steps, so a regression fails here rather than hanging.
+    const t0 = performance.now();
+    expect(analyze("(?:a+)+!", `${"a".repeat(30)} b`)).toEqual([]);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    // What the linear-time engine cannot run is refused at load, never handed to the native one.
+    expect(() => user("(a+)\\1")).toThrow(ConfigError);
+    // "😀" and "𠀀" (CJK Extension B) are two UTF-16 code units each.
+    const text = "😀𠀀 mrn-42";
+    expect(analyze("mrn-\\d+", text)).toEqual([[5, 11]]);
+    expect(text.slice(5, 11)).toBe("mrn-42");
+  });
 
   it("R12 locale packs plug in and serve only their locales — and a locale none is made for runs them all", () => {
     const vi: Recognizer = { id: "vi.x", entities: ["X"], locales: ["vi-VN"], analyze: () => [{ entity: "X", start: 0, end: 1, score: 1, recognizer: "vi.x", trace: [] }] };
@@ -134,9 +155,9 @@ describe("README — design paragraph", () => {
 });
 
 describe("ARCHITECTURE — decisions", () => {
-  it("D1 core is pure JS with no runtime dependencies", () => {
+  it("D1 core is pure JS, and re2js (pure JS, no dependencies) is its only runtime dependency", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "packages/core/package.json"), "utf8")) as Record<string, unknown>;
-    expect(pkg["dependencies"] ?? {}).toEqual({});
+    expect(pkg["dependencies"]).toEqual({ re2js: "2.11.0" });
   });
   it("D1 no network calls and no dynamic code in any package source", () => {
     for (const file of srcFiles()) {
