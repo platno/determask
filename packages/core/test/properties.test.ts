@@ -71,8 +71,11 @@ function covered(text: string, spans: readonly Span[]): boolean[] {
 
 const engine = createEngine({ configVersion: 1 });
 const CASES = 20_000;
+// Thousands of cases take seconds of CPU, and more when other test files
+// (ones that start a browser, say) run beside them: the 5 s default is too short.
+const TIMEOUT = { timeout: 30_000 };
 
-describe(`anonymize/restore properties (${CASES} seeded random cases)`, () => {
+describe(`anonymize/restore properties (${CASES} seeded random cases)`, TIMEOUT, () => {
   it("never leaves a covered code unit in clear, and changes nothing else", () => {
     const rand = prng(0xdec0de);
     for (let k = 0; k < CASES; k++) {
@@ -112,7 +115,7 @@ describe(`anonymize/restore properties (${CASES} seeded random cases)`, () => {
   });
 });
 
-describe("known values: one-pass matching equals a search per value (D6, D11)", () => {
+describe("known values: one-pass matching equals a search per value (D6, D11)", TIMEOUT, () => {
   // The reference is the per-value indexOf search the automaton replaced.
   function reference(text: string, values: Record<string, string[]>): string[] {
     const { text: folded, starts, ends } = foldText(text);
@@ -151,7 +154,7 @@ describe("known values: one-pass matching equals a search per value (D6, D11)", 
   });
 });
 
-describe("folded views: offsets round-trip (D3, D4)", () => {
+describe("folded views: offsets round-trip (D3, D4)", TIMEOUT, () => {
   const SEPARATORS = [" ", ".", "-", "/", "(", ")", "–", "\u00a0", "\u200b", "\t"];
   // One- and many-unit folds, digits of other scripts (one astral), and things that fold to nothing.
   const letters = [...ALPHABET, ...SEPARATORS, "1", "٣", "７", "𞥙", "ß", "ﬁ", "Љ", "ъ", "ـ", "…", "⑴", "+", "\ud800"];
