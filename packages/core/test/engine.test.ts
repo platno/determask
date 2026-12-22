@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   ConfigError,
   createEngine,
+  patternRecognizer,
   RestoreError,
   WithheldError,
+  type AnalyzeOptions,
   type EngineConfig,
   type Span,
 } from "../src/index.js";
+import type { Rule } from "../src/rules.js";
 
 const config: EngineConfig = { configVersion: 1, name: "test" };
 
@@ -111,6 +114,57 @@ describe("thresholds (D7)", () => {
       expect(() => createEngine({ configVersion: 1, thresholds } as never)).toThrow(ConfigError);
     });
   }
+});
+
+describe("ordered rule sets (D7)", () => {
+  const eightDigits = patternRecognizer({
+    id: "t.mrn",
+    entity: "MRN",
+    locales: ["*"],
+    patterns: [{ name: "eight", regex: "\\d{8}", score: 0.5 }],
+    examples: { match: ["⟪24001234⟫"], noMatch: ["2400"] },
+  });
+  const rules = (...list: Rule[]) => ({ configVersion: 1 as const, ruleSets: [{ entities: ["MRN"], rules: list }] });
+  const mask = (c: Parameters<typeof createEngine>[0], text: string, options?: AnalyzeOptions) => {
+    const engine = createEngine(c, { recognizers: [eightDigits] });
+    return engine.anonymize(text, engine.analyze(text, options).findings).text;
+  };
+
+  it("run before the threshold: a lowered finding is dropped, a raised one kept", () => {
+    expect(mask(rules({ type: "hotword", words: ["lot"], levels: -1 }), "lot 24001234, MRN 24005678")).toBe(
+      "lot 24001234, MRN ⟦MRN_1⟧",
+    );
+    const strict = { ...rules({ type: "hotword", words: ["mrn"], levels: 1 }), thresholds: { default: 0.75 } };
+    expect(mask(strict, "MRN 24005678, lot 24001234")).toBe("MRN ⟦MRN_1⟧, lot 24001234");
+  });
+
+  it("a value a hotword vouched for is masked everywhere (D11), even where a rule lowered it", () => {
+    const c = rules({ type: "hotword", words: ["mrn"], levels: 1 }, { type: "hotword", words: ["lot"], levels: -1 });
+    expect(mask(c, "MRN 24001234; lot 24001234")).toBe("MRN ⟦MRN_1⟧; lot ⟦MRN_1⟧");
+  });
+
+  it("never unmask a known value", () => {
+    const c = rules({ type: "exclusion", values: ["24001234"] }, { type: "adjustment", levels: -4 });
+    expect(mask(c, "24001234")).toBe("24001234");
+    expect(mask(c, "24001234", { knownValues: { MRN: ["24001234"] } })).toBe("⟦MRN_1⟧");
+  });
+
+  it("run on the best-supported duplicate, so a clamped tie cannot lose its validator", () => {
+    const at = (id: string, score: number, rule: string) => ({
+      id,
+      entities: ["MRN"],
+      locales: ["*"],
+      analyze: () => [{ entity: "MRN", start: 0, end: 3, score, recognizer: id, trace: [{ rule }] }],
+    });
+    const recognizers = [at("weak", 0.9, "pattern"), at("strong", 1, "validator")];
+    const { findings } = createEngine(rules({ type: "adjustment", levels: 1 }), { recognizers }).analyze("abc abc");
+    expect(findings.map((f) => f.recognizer)).toEqual(["strong", "core.propagation"]);
+  });
+
+  it("refuse to load when they are malformed, or name an entity nothing reports", () => {
+    expect(() => createEngine(rules({ type: "adjustment", levels: 0 }), { recognizers: [eightDigits] })).toThrow(ConfigError);
+    expect(() => createEngine(rules({ type: "adjustment", levels: 1 }))).toThrow(ConfigError);
+  });
 });
 
 describe("same-type duplicates are removed in the analyzer (D10)", () => {
