@@ -25,6 +25,8 @@ import {
   type Span,
 } from "../src/index.js";
 import { createStreamRestorer } from "../src/index.js";
+import * as core from "../src/index.js";
+import * as json from "../src/json.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const config = { configVersion: 1 } as const;
@@ -314,7 +316,19 @@ describe("ARCHITECTURE — decisions", () => {
     expect(() => code({ examples: { match: [], noMatch: [] } })).toThrow(ConfigError);
     expect(checkExamples(code())).toEqual([]);
   });
-  it.todo("D20 a published JSON Schema states every default (M1)");
+  it("D20 a published JSON Schema states every default", async () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "packages/core/package.json"), "utf8")) as Record<string, unknown>;
+    expect(pkg["files"]).toContain("determask.schema.json");
+    expect(pkg["exports"]).toHaveProperty(["./determask.schema.json"], "./determask.schema.json");
+
+    // Generated again from the code under test: a default, key or type changed
+    // in the code but not in the published file fails here (`pnpm schema`).
+    const generator = new URL("../../../scripts/schema.mjs", import.meta.url).href;
+    const { buildSchema } = (await import(generator)) as { buildSchema: (code: object) => unknown };
+    const published: unknown = JSON.parse(readFileSync(join(ROOT, "packages/core/determask.schema.json"), "utf8"));
+    expect(published).toEqual(buildSchema({ ...core, ...json }));
+    expect(published).toHaveProperty("properties.thresholds.properties.default.default", core.DEFAULT_THRESHOLD);
+  });
 
   it("D21 licence, notice, third-party notices, DCO and security policy are in the repository", () => {
     for (const f of ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "CONTRIBUTING.md", "SECURITY.md"]) {

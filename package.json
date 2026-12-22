@@ -18,6 +18,7 @@
     "check": "pnpm build && pnpm typecheck && pnpm test && pnpm smoke && pnpm lint:redos && pnpm lint:scale",
     "test:watch": "vitest",
     "claims": "vitest run packages/core/test/claims.test.ts --reporter=verbose",
+    "schema": "pnpm --filter @platno/determask-core build && node scripts/schema.mjs",
     "smoke": "node scripts/smoke.mjs",
     "verify:pack": "node scripts/verify-pack.mjs"
   },
