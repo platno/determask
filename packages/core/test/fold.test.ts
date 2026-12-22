@@ -156,6 +156,37 @@ describe("foldText — the matching view (D4)", () => {
   });
 });
 
+describe('foldText "digits" — the view for numeric patterns (D4)', () => {
+  const digits = (s: string) => foldText(s, "digits").text;
+
+  it("folds every separator run between two digits to one hyphen", () => {
+    for (const s of ["0912 345 678", "0912.345.678", "0912–345—678", "(0912) 345/678", "0912 - 345 . 678", "٠٩١٢\u00a0\u200b٣٤٥\t６７８"]) {
+      expect(digits(s).replace(/^\(/u, ""), s).toBe("0912-345-678");
+    }
+  });
+
+  it("keeps two numbers apart: a separator is folded, never removed", () => {
+    expect(digits("Giường 12 0912345678")).toBe("giuong 12-0912345678");
+  });
+
+  it("leaves separators that are not between two digits, and other punctuation, alone", () => {
+    expect(digits("(a.b) - 1. x -2 +84, 3:4 5.")).toBe("(a.b) - 1. x -2 +84, 3:4-5.");
+    expect(digits("")).toBe("");
+  });
+
+  it("maps the hyphen back to the whole run, and the digits to themselves", () => {
+    expect(foldText("😀1 - 2x", "digits")).toEqual({
+      text: "😀1-2x",
+      starts: [0, 0, 2, 3, 6, 7],
+      ends: [2, 2, 3, 6, 7, 8],
+    });
+  });
+
+  it("does not change the default view", () => {
+    expect(foldText("0912. 345").text).toBe("0912. 345");
+  });
+});
+
 describe("foldValue", () => {
   it("folds like foldText and trims", () => {
     expect(foldValue("  Nguyễn  Văn An​ ")).toBe("nguyen van an");
