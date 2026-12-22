@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { foldText, KNOWN_VALUES_RECOGNIZER_ID, matchKnownValues, type TextViews } from "../src/index.js";
+import { foldText, foldValue, KNOWN_VALUES_RECOGNIZER_ID, matchKnownValues, type TextViews } from "../src/index.js";
+import { compileValues } from "../src/knownValues.js";
 
 const views = (original: string): TextViews => ({ original, folded: foldText(original) });
 
@@ -133,5 +134,87 @@ describe("matchKnownValues (D11)", () => {
       expect(surfaces("Anna的电话", { PERSON: ["Anna"] })).toEqual(["Anna"]);
       expect(surfaces("Banana and Ana", { PERSON: ["Ana"] })).toEqual(["Ana"]);
     });
+  });
+});
+
+describe("matches map back to the original offsets (D3, D6)", () => {
+  it("includes the marks and other characters after the last letter that fold to nothing", () => {
+    expect(surfaces("BN Hoa\u0300 về", { PERSON: ["Hoà"] })).toEqual(["Hoa\u0300"]);
+    expect(surfaces("BN Hoa\u0300", { PERSON: ["Hoa"] })).toEqual(["Hoa\u0300"]); // at the end of the text
+    expect(surfaces("Игорь, Игорь", { PERSON: ["Igor"] })).toEqual(["Игорь", "Игорь"]);
+    expect(surfaces("0912 345 678\u20e3.", { PHONE_NUMBER: ["0912345678"] })).toEqual(["0912 345 678\u20e3"]);
+  });
+
+  it("ends a match on the whole letter when only half of what it folds to matched", () => {
+    // "㍿" folds to four ideographs; the value is the first two of them.
+    expect(surfaces("㍿ A", { ORG: ["株式"] })).toEqual(["㍿"]);
+  });
+
+  it("a compiled dictionary gives the same matches on every text it runs on", () => {
+    const find = compileValues(["Hoà", "0912345678", ""]);
+    const text = "Hoa 0912.345.678";
+    const expected = [
+      { index: 0, start: 0, end: 3, numeric: false },
+      { index: 1, start: 4, end: 16, numeric: true },
+    ];
+    expect(find(views(text))).toEqual(expected);
+    expect(find(views("nothing"))).toEqual([]);
+    expect(find(views(text))).toEqual(expected);
+  });
+
+  it("round-trips the offsets of respelled values, over 5,000 seeded texts", () => {
+    // The oracle never folds: it writes each value into the text, respelled,
+    // and remembers where.
+    let seed = 0x0ff5e7;
+    const rand = (): number => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)] as T;
+
+    const values = ["Nguyễn Văn Ấn", "Đỗ Thị Hoà", "𐐨𐐩𐐪", "𠀀𠀁", "0912345678"];
+    const fillers = ["xyz", "😀", "42", "ở", "e\u0302\u0301", "𐐫", "—", "e\u0301😀"];
+    const gaps = [" ", ", ", "; ", " \u200b ", "\n"];
+    const respell = (value: string): string =>
+      [...value]
+        .map((ch) => {
+          if (ch === " ") return pick([" ", "  ", "\u200b", "\u00a0\t"]);
+          if (/\d/u.test(ch)) return pick([ch, ch, ` ${ch}`, `.${ch}`, String.fromCodePoint(0xff10 + Number(ch))]);
+          return pick([
+            ch,
+            ch.normalize("NFD"),
+            ch.toUpperCase(),
+            ch.toUpperCase().normalize("NFD"),
+            ch.normalize("NFD").replace(/\p{M}/gu, ""),
+            `${ch}\u0323`,
+          ]);
+        })
+        .join("")
+        .replace(/^[ .]/u, "");
+
+    const find = compileValues(values);
+    let written = 0;
+    for (let run = 0; run < 5_000; run++) {
+      let text = pick(["", "😀 ", "e\u0301 "]);
+      const expected: string[] = [];
+      for (let n = 1 + Math.floor(rand() * 6); n > 0; n--) {
+        if (rand() < 0.5) {
+          text += pick(fillers);
+        } else {
+          const index = Math.floor(rand() * values.length);
+          const start = text.length;
+          text += respell(values[index] as string);
+          expected.push(`${index}@${start}-${text.length}`);
+        }
+        text += pick(gaps);
+      }
+      const matches = find(views(text));
+      expect(matches.map((m) => `${m.index}@${m.start}-${m.end}`).sort(), JSON.stringify(text)).toEqual(expected.sort());
+      for (const m of matches) {
+        const [found, value] = [text.slice(m.start, m.end), values[m.index] as string].map((s) =>
+          m.numeric ? foldValue(s).replace(/\D/gu, "") : foldValue(s),
+        );
+        expect(found).toBe(value);
+      }
+      written += expected.length;
+    }
+    expect(written).toBeGreaterThan(5_000);
   });
 });

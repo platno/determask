@@ -12,9 +12,11 @@
  * The literature behind this: PhysioNet deid missed no patient names when
  * matching record values; see docs/ARCHITECTURE.md.
  *
- * All values are matched in one pass with an Aho-Corasick automaton (D6),
- * so a long value list or a long document stays linear.
+ * All values are matched with one code-point Aho-Corasick automaton (D6),
+ * so a long value list or a long document stays linear. A dictionary is
+ * the same thing compiled once and run on many texts: `compileValues`.
  */
+import { ahoCorasick } from "./ahoCorasick.js";
 import { foldValue, hasWordBoundaries } from "./fold.js";
 import type { FoldedView, KnownValues, Span, TextViews } from "./types.js";
 
@@ -70,67 +72,6 @@ function span(entity: string, start: number, end: number, detail: string): Span 
   };
 }
 
-/** A multi-needle matcher: every occurrence of every needle, in one pass. */
-interface Automaton {
-  goto: Map<number, number>[];
-  fail: number[];
-  /** Needle indices that end at each state, its fail chain included. */
-  out: number[][];
-}
-
-/** Aho-Corasick over UTF-16 units (D6); a well-formed needle only matches at code-point boundaries. */
-function automaton(needles: readonly string[]): Automaton {
-  const goto: Map<number, number>[] = [new Map()];
-  const fail = [0];
-  const out: number[][] = [[]];
-  needles.forEach((needle, id) => {
-    let state = 0;
-    for (let i = 0; i < needle.length; i++) {
-      const unit = needle.charCodeAt(i);
-      let next = (goto[state] as Map<number, number>).get(unit);
-      if (next === undefined) {
-        next = goto.length;
-        goto.push(new Map());
-        fail.push(0);
-        out.push([]);
-        (goto[state] as Map<number, number>).set(unit, next);
-      }
-      state = next;
-    }
-    (out[state] as number[]).push(id);
-  });
-  const queue = [...(goto[0] as Map<number, number>).values()];
-  for (let q = 0; q < queue.length; q++) {
-    const state = queue[q] as number;
-    for (const [unit, next] of goto[state] as Map<number, number>) {
-      let f = fail[state] as number;
-      while (f !== 0 && !(goto[f] as Map<number, number>).has(unit)) f = fail[f] as number;
-      const target = (goto[f] as Map<number, number>).get(unit);
-      fail[next] = target ?? 0;
-      out[next] = [...(out[next] as number[]), ...(out[fail[next] as number] as number[])];
-      queue.push(next);
-    }
-  }
-  return { goto, fail, out };
-}
-
-/** Every [needle index, start, end) occurrence in `text`, overlapping ones included. */
-function occurrences(needles: readonly string[], text: string): [number, number, number][] {
-  if (needles.length === 0) return [];
-  const { goto, fail, out } = automaton(needles);
-  const found: [number, number, number][] = [];
-  let state = 0;
-  for (let i = 0; i < text.length; i++) {
-    const unit = text.charCodeAt(i);
-    while (state !== 0 && !(goto[state] as Map<number, number>).has(unit)) state = fail[state] as number;
-    state = (goto[state] as Map<number, number>).get(unit) ?? 0;
-    for (const id of out[state] as number[]) {
-      found.push([id, i + 1 - (needles[id] as string).length, i + 1]);
-    }
-  }
-  return found;
-}
-
 /** Where a value was found, in original offsets, and how. */
 export interface ValueMatch {
   /** Index of the value in the list passed in. */
@@ -141,48 +82,61 @@ export interface ValueMatch {
 }
 
 /**
- * Every occurrence of every value, folded and boundary-checked, numbers
- * whatever their grouping. One pass over the text per kind of value, so
- * the cost does not grow with the number of values times the length.
- * Ordered by value, then by position.
+ * Where the match that ends at folded unit `to` ends in the original text.
+ * Code points that fold to nothing (a combining accent, the tatweel, ь)
+ * belong to the letter before them: "Hoa\u0300" is masked whole, not up to
+ * its accent, which would survive in the output.
  */
-export function findValues(views: TextViews, values: readonly string[]): ValueMatch[] {
-  const view: FoldedView = views.folded;
-  const { text: folded, starts, ends } = view;
-  const texts: { needle: string; index: number }[] = [];
-  const numbers: { needle: string; index: number }[] = [];
-  values.forEach((value, index) => {
-    const needle = foldValue(value);
-    if (needle.length === 0) return;
-    const digits = needle.replace(/\D/gu, "");
-    if (NUMERIC_VALUE.test(needle) && digits.length >= MIN_DIGITS) numbers.push({ needle: digits, index });
-    else texts.push({ needle, index });
-  });
+function originalEnd({ starts, ends }: FoldedView, to: number, length: number): number {
+  return Math.max(ends[to - 1] as number, starts[to] ?? length);
+}
 
-  const found: ValueMatch[] = [];
-  for (const [id, from, to] of occurrences(
-    texts.map((t) => t.needle),
-    folded,
-  )) {
-    if (!hasWordBoundaries(folded, from, to)) continue;
-    const { index } = texts[id] as { index: number };
-    found.push({ index, start: starts[from] as number, end: ends[to - 1] as number, numeric: false });
-  }
-  if (numbers.length > 0) {
-    const view = compact(folded);
-    for (const [id, from, to] of occurrences(
-      numbers.map((n) => n.needle),
-      view.text,
-    )) {
-      if (!wholeNumber(view, folded, from, to)) continue;
-      const fStart = view.at[from] as number;
-      const fEnd = (view.at[to - 1] as number) + 1;
-      const { index } = numbers[id] as { index: number };
-      found.push({ index, start: starts[fStart] as number, end: ends[fEnd - 1] as number, numeric: true });
+/**
+ * Compile a list of values — a dictionary, or a record's known values —
+ * into one automaton (D6). The result finds every occurrence of every
+ * value in a text, folded and boundary-checked, numbers whatever their
+ * grouping. The cost does not grow with the number of values times the
+ * length of the text. Matches are ordered by value, then by position.
+ */
+export function compileValues(values: readonly string[]): (views: TextViews) => ValueMatch[] {
+  const needles: { needle: string; index: number; numeric: boolean }[] = [];
+  values.forEach((value, index) => {
+    const folded = foldValue(value);
+    if (folded.length === 0) return;
+    const digits = folded.replace(/\D/gu, "");
+    const numeric = NUMERIC_VALUE.test(folded) && digits.length >= MIN_DIGITS;
+    needles.push({ needle: numeric ? digits : folded, index, numeric });
+  });
+  const occurrences = ahoCorasick(needles.map((n) => n.needle));
+  const anyNumeric = needles.some((n) => n.numeric);
+
+  return ({ original, folded: view }) => {
+    const { text: folded, starts } = view;
+    const found: ValueMatch[] = [];
+    const add = (index: number, from: number, to: number, numeric: boolean): void => {
+      found.push({ index, start: starts[from] as number, end: originalEnd(view, to, original.length), numeric });
+    };
+    for (const [id, from, to] of occurrences(folded)) {
+      const { index, numeric } = needles[id] as { index: number; numeric: boolean };
+      if (!numeric && hasWordBoundaries(folded, from, to)) add(index, from, to, false);
     }
-  }
-  // One value never matches twice at the same start, so this order is total.
-  return found.sort((a, b) => a.index - b.index || a.start - b.start);
+    if (anyNumeric) {
+      // Numbers are looked for again with the separators taken out.
+      const digits = compact(folded);
+      for (const [id, from, to] of occurrences(digits.text)) {
+        const { index, numeric } = needles[id] as { index: number; numeric: boolean };
+        if (!numeric || !wholeNumber(digits, folded, from, to)) continue;
+        add(index, digits.at[from] as number, (digits.at[to - 1] as number) + 1, true);
+      }
+    }
+    // One value never matches twice at the same start, so this order is total.
+    return found.sort((a, b) => a.index - b.index || a.start - b.start);
+  };
+}
+
+/** `compileValues` for a list that is used once. */
+export function findValues(views: TextViews, values: readonly string[]): ValueMatch[] {
+  return compileValues(values)(views);
 }
 
 export function matchKnownValues(views: TextViews, knownValues: KnownValues): Span[] {

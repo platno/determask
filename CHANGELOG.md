@@ -7,6 +7,9 @@ version may change the API.
 
 ## [Unreleased]
 
+- Known values match by code point, through one Aho-Corasick automaton, and
+  a match includes the combining marks after its last letter: a decomposed
+  "Hoà" no longer leaves its accent in the masked text (D6).
 - `foldText(text, "digits")`: a view for numeric patterns that folds each separator run between two digits to one "-", with offsets back to the original text.
 
 ## [0.1.0-alpha.0] — 2026-11-30
