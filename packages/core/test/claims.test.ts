@@ -8,6 +8,7 @@
  * and what it only intends to. Promote a todo to a test in the same PR that
  * builds the feature; never delete one silently.
  */
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -153,7 +154,13 @@ describe("ARCHITECTURE — decisions", () => {
     expect(ci).toContain("bun scripts/smoke.mjs");
     expect(ci).toContain("deno run --allow-read scripts/smoke.mjs");
   });
-  it.todo("D1 identical output in browsers (M1)");
+  it("D1 identical output on Node, Bun and in a headless browser, over the core fixtures", { timeout: 120_000 }, () => {
+    // Runs the built core, so it needs `pnpm build` first. runtimes.test.ts proves the gate can fail.
+    const gate = spawnSync("node", [join(ROOT, "scripts/runtime-parity.mjs")], { encoding: "utf8" });
+    expect(gate.status, gate.stderr).toBe(0);
+    expect(gate.stdout).toContain("identical on node, bun, chromium");
+    expect(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")).toContain("pnpm parity");
+  });
 
   it("D2 the analyzer/anonymizer split: analyze returns spans, anonymize takes any spans", () => {
     const engine = createEngine(config);
