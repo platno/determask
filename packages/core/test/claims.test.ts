@@ -108,7 +108,28 @@ describe("README — design paragraph", () => {
     });
     expect(findings.map((f) => f.entity)).toEqual(["PHONE_NUMBER", "PERSON"]);
   });
-  it.todo("R9 a digit/punctuation view feeds numeric PATTERN recognizers, not only known values (M1)");
+  it("R9 a digit/punctuation view feeds numeric PATTERN recognizers, not only known values", () => {
+    const phone = patternRecognizer({
+      id: "claims.phone",
+      entity: "PHONE_NUMBER",
+      locales: ["*"],
+      patterns: [{ name: "phone", regex: "(?<!\\d)0\\d{3}-?\\d{3}-?\\d{3}(?!\\d)", score: 1 }],
+      examples: { match: ["⟪0912-345-678⟫"], noMatch: ["0912"] },
+    });
+    const onDigits: Recognizer = {
+      ...phone,
+      analyze: ({ original }, ctx) => phone.analyze({ original, folded: foldText(original, "digits") }, ctx),
+    };
+    const engine = createEngine(config, { recognizers: [onDigits] });
+    const text = "😀 Giường 12 0912 345 678; 0913.345.678; 0914 – 345 – 678; (0915) 345-678.";
+    const { findings } = engine.analyze(text);
+    expect(findings.map((f) => text.slice(f.start, f.end))).toEqual([
+      "0912 345 678",
+      "0913.345.678",
+      "0914 – 345 – 678",
+      "0915) 345-678",
+    ]);
+  });
 
   it.todo("R10 built-in patterns are ReDoS-safe: static lint plus the n-vs-4n timing gate on real patterns (M1)");
   it.todo("R11 user-supplied patterns run on a linear-time engine (re2js) (M1)");
