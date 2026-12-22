@@ -44,6 +44,10 @@ export interface MaskJsonResult {
 
 export const DEFAULT_MAX_DEPTH = 256;
 
+/** What an omitted option means; determask.schema.json is generated from these. */
+export const MASK_JSON_DEFAULTS = { keys: true, numbers: "mask", maxDepth: DEFAULT_MAX_DEPTH } as const;
+export const RESTORE_JSON_DEFAULTS = { strict: true, maxDepth: DEFAULT_MAX_DEPTH } as const;
+
 /** A masked or restored copy of the input, built from its parts. */
 type Node =
   | { kind: "leaf"; value: unknown }
@@ -156,7 +160,12 @@ function separator(slots: readonly Slot[]): string {
 }
 
 export function maskJson(engine: Engine, value: unknown, options: MaskJsonOptions = {}): MaskJsonResult {
-  const { keys = true, numbers = "mask", maxDepth = DEFAULT_MAX_DEPTH, ...analyzeOptions } = options;
+  const {
+    keys = MASK_JSON_DEFAULTS.keys,
+    numbers = MASK_JSON_DEFAULTS.numbers,
+    maxDepth = MASK_JSON_DEFAULTS.maxDepth,
+    ...analyzeOptions
+  } = options;
   const slots: Slot[] = [];
   const tree = walk(value, { keys, numbers: numbers === "mask", maxDepth }, slots);
 
@@ -199,8 +208,10 @@ export function restoreJson(
   map: Record<string, string>,
   options: RestoreJsonOptions = {},
 ): unknown {
+  const strict = options.strict ?? RESTORE_JSON_DEFAULTS.strict;
+  const maxDepth = options.maxDepth ?? RESTORE_JSON_DEFAULTS.maxDepth;
   const slots: Slot[] = [];
-  const tree = walk(value, { keys: true, numbers: false, maxDepth: options.maxDepth ?? DEFAULT_MAX_DEPTH }, slots);
-  const texts = slots.map((s) => engine.restore(s.text, map, { strict: options.strict ?? true }));
+  const tree = walk(value, { keys: true, numbers: false, maxDepth }, slots);
+  const texts = slots.map((s) => engine.restore(s.text, map, { strict }));
   return build(tree, texts);
 }
