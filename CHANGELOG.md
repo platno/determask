@@ -10,6 +10,9 @@ version may change the API.
 - Known values match by code point, through one Aho-Corasick automaton, and
   a match includes the combining marks after its last letter: a decomposed
   "Hoà" no longer leaves its accent in the masked text (D6).
+- User-supplied patterns run on a linear-time engine, re2js (core's first
+  runtime dependency); a pattern with a lookahead (other than a closing
+  `(?!\d)`) or a backreference now fails at load (R11).
 
 ## [0.1.0-alpha.0] — 2026-11-30
 

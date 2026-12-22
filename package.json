@@ -16,6 +16,7 @@
     "lint:redos": "node scripts/redos-lint.mjs",
     "lint:scale": "node scripts/scale-lint.mjs",
     "check": "pnpm build && pnpm typecheck && pnpm test && pnpm smoke && pnpm lint:redos && pnpm lint:scale",
+    "bench": "pnpm build && node scripts/bench-re2.mjs",
     "test:watch": "vitest",
     "claims": "vitest run packages/core/test/claims.test.ts --reporter=verbose",
     "smoke": "node scripts/smoke.mjs",
