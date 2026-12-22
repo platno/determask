@@ -11,6 +11,9 @@
  * same Unicode hardening for free. Write patterns against folded text:
  * lower-case letters, ASCII digits.
  *
+ * A pattern the ReDoS gate checks runs on the native engine; any other is
+ * user-supplied and runs on the linear-time engine (R11, see re2.ts).
+ *
  * Context (D8): words are matched whole, on the folded view, in a window
  * that stops at the nearest other number — "CCCD 001…, SĐT 0912…" does not
  * give the phone the CCCD's context. Anti-context words count only BEFORE
@@ -21,6 +24,7 @@
  */
 import { ConfigError } from "./errors.js";
 import { foldValue, hasWordBoundaries } from "./fold.js";
+import { compilePattern, type CompiledPattern } from "./re2.js";
 import type {
   PatternInfo,
   Recognizer,
@@ -75,7 +79,7 @@ const DIGIT = /\d/u;
 
 interface Compiled {
   def: PatternDef;
-  re: RegExp;
+  pattern: CompiledPattern;
 }
 
 function assertScore(value: unknown, what: string): void {
@@ -157,32 +161,25 @@ export function patternRecognizer(spec: PatternRecognizerSpec): Recognizer {
 
   const compiled: Compiled[] = spec.patterns.map((def) => {
     assertScore(def.score, `${spec.id} pattern ${def.name}: score`);
-    let re: RegExp;
+    let pattern: CompiledPattern;
     try {
-      re = new RegExp(def.regex, "gu");
-    } catch {
-      throw new ConfigError(`${spec.id} pattern ${def.name}: invalid regex`);
+      pattern = compilePattern(def.regex);
+    } catch (e) {
+      throw new ConfigError(`${spec.id} pattern ${def.name}: ${(e as ConfigError).message}`);
     }
     // `\d*` or `\d{0,12}` is a mistake that matches between every character.
-    if (new RegExp(`^(?:${def.regex})$`, "u").test("")) {
+    if (pattern.matchesEmpty) {
       throw new ConfigError(`${spec.id} pattern ${def.name}: matches the empty string`);
     }
-    return { def, re };
+    return { def, pattern };
   });
 
   function analyze(views: TextViews): Span[] {
     const { text: folded, starts, ends } = views.folded;
     const spans: Span[] = [];
 
-    for (const { def, re } of compiled) {
-      re.lastIndex = 0;
-      for (let m = re.exec(folded); m !== null; m = re.exec(folded)) {
-        if (m[0].length === 0) {
-          re.lastIndex++;
-          continue;
-        }
-        const fs = m.index;
-        const fe = fs + m[0].length;
+    for (const { def, pattern } of compiled) {
+      for (const [fs, fe] of pattern.findAll(folded)) {
         if (!hasWordBoundaries(folded, fs, fe)) continue;
 
         const start = starts[fs] as number;
@@ -194,7 +191,7 @@ export function patternRecognizer(spec: PatternRecognizerSpec): Recognizer {
         if (spec.validate !== undefined) {
           let verdict: ValidatorResult;
           try {
-            verdict = spec.validate(m[0], views.original.slice(start, end));
+            verdict = spec.validate(folded.slice(fs, fe), views.original.slice(start, end));
           } catch {
             verdict = { score: 1, note: "validator threw — counted as a pass (D9)" };
           }

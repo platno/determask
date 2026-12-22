@@ -54,5 +54,8 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
+  },
+  "dependencies": {
+    "re2js": "2.11.0"
   }
 }
