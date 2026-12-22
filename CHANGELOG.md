@@ -10,6 +10,8 @@ version may change the API.
 - Known values match by code point, through one Aho-Corasick automaton, and
   a match includes the combining marks after its last letter: a decomposed
   "Hoà" no longer leaves its accent in the masked text (D6).
+- Every built-in pattern is proven free of ReDoS by a static lint and timed
+  at n and 4n on inputs built for it; either failing fails `pnpm check` (R10).
 
 ## [0.1.0-alpha.0] — 2026-11-30
 
