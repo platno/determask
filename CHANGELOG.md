@@ -5,6 +5,10 @@ All packages share one version. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the API.
 
+## [Unreleased]
+
+- `@platno/determask-core`: `config.ruleSets` runs hotword, exclusion and adjustment rules in declared order, clamping the score to [0, 1] after each one.
+
 ## [0.1.0-alpha.0] — 2026-11-30
 
 The first published version, under the owner's npm organisation: every

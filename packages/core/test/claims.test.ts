@@ -25,6 +25,7 @@ import {
   type Span,
 } from "../src/index.js";
 import { createStreamRestorer } from "../src/index.js";
+import type { Rule } from "../src/rules.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const config = { configVersion: 1 } as const;
@@ -211,7 +212,19 @@ describe("ARCHITECTURE — decisions", () => {
     expect(scores(code({ validate: () => ({ score: 0.9 }) }), "ab123")).toEqual([0.9]); // regraded
     expect(scores(code({ validate: () => false }), "code ab123")).toEqual([]); // rejected
   });
-  it.todo("D7 ordered rule sets (hotword, exclusion, adjustment) clamped at each step, Google-style (M1)");
+  it("D7 ordered rule sets (hotword, exclusion, adjustment) clamped at each step, Google-style", () => {
+    const sure = code({ patterns: [{ name: "code", regex: "ab\\d{3}", score: 1 }] });
+    const ruled = (text: string, ...rules: Rule[]) =>
+      createEngine({ ...config, ruleSets: [{ entities: ["TEST_CODE"], rules }] }, { recognizers: [sure] })
+        .analyze(text)
+        .findings.map((f) => f.score);
+    const up: Rule = { type: "adjustment", levels: 1 };
+    const down: Rule = { type: "adjustment", levels: -1 };
+    expect(ruled("ab123", up, down)).toEqual([0.75]); // VERY_LIKELY +1 -1 is LIKELY: clamped at each step
+    expect(ruled("ab123", down, up)).toEqual([1]); // the order changes the result
+    expect(ruled("lot ab123", up, { type: "hotword", words: ["lot"], levels: -2 })).toEqual([0.5]);
+    expect(ruled("ab123 ab456", { type: "exclusion", values: ["AB123"] }, up)).toEqual([1]); // ab123 dropped for good
+  });
 
   it("D8 context matches whole words; negative words count only before the value, and only when they are the nearest label; windows stop at the nearest number", () => {
     expect(scores(code(), "barcode ab123")).toEqual([]); // not a whole word
