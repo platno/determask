@@ -12,6 +12,7 @@ version may change the API.
   "Hoà" no longer leaves its accent in the masked text (D6).
 - `foldText(text, "digits")`: a view for numeric patterns that folds each separator run between two digits to one "-", with offsets back to the original text.
 - `@platno/determask-core`: `config.ruleSets` runs hotword, exclusion and adjustment rules in declared order, clamping the score to [0, 1] after each one.
+- `@platno/determask-core`: a rule set's `overlap` picks how its entities' overlapping findings resolve: `union` (still the default), `merge-contained`, `trim` or `ordered` (D10).
 
 ## [0.1.0-alpha.0] — 2026-11-30
 

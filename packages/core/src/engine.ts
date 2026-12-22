@@ -3,7 +3,7 @@
  *
  * v0 slice: the known-values recognizer (D11), pluggable recognizers and
  * locale packs (D2/D15), the placeholder operator with document-scoped
- * consistency (D18), union overlap resolution (D10), ordered rule sets
+ * consistency (D18), overlap resolution (D10, overlap.ts), ordered rule sets
  * (D7, rules.ts), and strict restore. The protected layer and the residual
  * check arrive in M2 — see ROADMAP.md.
  *
@@ -22,8 +22,9 @@
 import { ConfigError, RestoreError, WithheldError } from "./errors.js";
 import { foldText } from "./fold.js";
 import { matchKnownValues } from "./knownValues.js";
+import { compileOverlap, type OverlapConfig } from "./overlap.js";
 import { propagate } from "./propagate.js";
-import { compileRuleSets, type RuleSetsConfig } from "./rules.js";
+import { compileRuleSets } from "./rules.js";
 import type {
   AnalyzeContext,
   AnalyzeOptions,
@@ -188,40 +189,6 @@ function servesLocale(r: Recognizer, locale: string | undefined): boolean {
   return locale === undefined || r.locales.includes("*") || madeFor(r, locale);
 }
 
-/** Deterministic tie-break (D10): score, then length, then start, then entity. */
-function compareSpans(a: Span, b: Span): number {
-  if (a.score !== b.score) return b.score - a.score;
-  const lenA = a.end - a.start;
-  const lenB = b.end - b.start;
-  if (lenA !== lenB) return lenB - lenA;
-  if (a.start !== b.start) return a.start - b.start;
-  return a.entity < b.entity ? -1 : a.entity > b.entity ? 1 : 0;
-}
-
-/**
- * Resolve overlaps as `union` (D10/F6): overlapping spans merge into one
- * region covering their union, labelled by the winning span.
- */
-function unionOverlaps(findings: readonly Span[]): Span[] {
-  const byPosition = [...findings].sort((a, b) => a.start - b.start || b.end - a.end);
-  const merged: { start: number; end: number; members: Span[] }[] = [];
-
-  for (const span of byPosition) {
-    const last = merged[merged.length - 1];
-    if (last !== undefined && span.start < last.end) {
-      last.end = Math.max(last.end, span.end);
-      last.members.push(span);
-    } else {
-      merged.push({ start: span.start, end: span.end, members: [span] });
-    }
-  }
-
-  return merged.map(({ start, end, members }) => {
-    const winner = [...members].sort(compareSpans)[0] as Span;
-    return { ...winner, start, end };
-  });
-}
-
 function isValidSpan(span: Span, length: number): boolean {
   return (
     Number.isInteger(span.start) &&
@@ -293,11 +260,13 @@ function assertDeclaredCoverage(config: EngineConfig, recognizers: readonly Reco
   }
 }
 
-export function createEngine(config: EngineConfig & RuleSetsConfig, options: EngineOptions = {}): Engine {
+export function createEngine(config: EngineConfig & OverlapConfig, options: EngineOptions = {}): Engine {
   validateConfig(config);
   const recognizers = collectRecognizers(options);
   assertDeclaredCoverage(config, recognizers);
-  const applyRuleSets = compileRuleSets(config.ruleSets, new Set(recognizers.flatMap((r) => r.entities)));
+  const reported = new Set(recognizers.flatMap((r) => r.entities));
+  const overlap = compileOverlap(config.ruleSets, reported);
+  const applyRuleSets = compileRuleSets(overlap.ruleSets, reported);
   const defaultThreshold = config.thresholds?.default ?? DEFAULT_THRESHOLD;
   const perEntity = config.thresholds?.perEntity ?? {};
   const threshold = (entity: string): number =>
@@ -371,7 +340,7 @@ export function createEngine(config: EngineConfig & RuleSetsConfig, options: Eng
       }
     }
 
-    const resolved = unionOverlaps(findings.map((s) => snapToCodePoints(s, text))); // left to right
+    const resolved = overlap.resolve(findings.map((s) => snapToCodePoints(s, text))); // left to right
     const counters = new Map<string, number>();
     const byValue = new Map<string, string>(); // entity\0value -> placeholder (document scope)
     const map: Record<string, string> = {};
