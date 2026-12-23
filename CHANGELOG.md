@@ -7,6 +7,7 @@ version may change the API.
 
 ## [Unreleased]
 
+- `pack-vi`, `pack-sr`, `pack-my`: phone numbers with a bracketed country, area or network code, or a `(0)` after the country code, are masked whole (`(028) …`, `(+381) …`, `+60 (0)12 …`).
 - Tests: the seeded property tests have a 30 s timeout, so they do not time out on a loaded machine; their case counts are unchanged.
 - Known values match by code point, through one Aho-Corasick automaton, and
   a match includes the combining marks after its last letter: a decomposed

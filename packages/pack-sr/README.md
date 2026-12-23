@@ -20,7 +20,7 @@ const engine = createEngine({ configVersion: 1, locales: { primary: "sr-RS" } },
 | `RS_TAX_CODE` | `sr.pib` | 9-digit PIB, ISO 7064 MOD 11,10 check digit | no — needs "PIB" / "ПИБ", … |
 | `RS_BANK_ACCOUNT` | `sr.bank-account` | `BBB-AAAAAAAAAAAAA-CC` (account digits may drop leading zeros) or 18 digits; MOD 97-10 control | dashed form yes (0.9); 18 bare digits need "račun" / "рачун", … |
 | `RS_HEALTH_INSURANCE_NUMBER` | `sr.lbo` | 11-digit LBO | no — needs "LBO" / "ЛБО", "broj osiguranika", … |
-| `PHONE_NUMBER` | `sr.phone` | mobiles 06x and geographic numbers 01x–03x; `+381` / `00381` / `0`; separators space, `/`, `.`, `-` | mobiles yes (0.55); geographic numbers need context |
+| `PHONE_NUMBER` | `sr.phone` | mobiles 06x and geographic numbers 01x–03x; `+381` / `00381` / `0`; country, area or network code optionally in brackets, `(0)` after the country code; separators space, `/`, `.`, `-` | mobiles yes (0.55); geographic numbers need context |
 
 Phones carry `attrs.country = "RS"`.
 

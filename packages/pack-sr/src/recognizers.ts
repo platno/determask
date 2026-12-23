@@ -90,11 +90,29 @@ export const lbo = patternRecognizer({
 /** "račun" and "pib" next to a number mean it is not a phone. */
 const NOT_A_PHONE = ["račun", "рачун", "broj računa", "број рачуна", "pib", "пиб", "faktura", "фактура", "porudžbina", "поруџбина"];
 
+const SEP = "[ /.-]?";
+
+/**
+ * The start of a number written with brackets: `(0NN)` or `(+CC NN)`;
+ * `(+CC) NN` and `+CC (NN)`; and the optional `(0)` of `+CC (0)NN`. Every
+ * branch needs a matched pair, so the plain patterns keep the other forms.
+ * `cc` is the country code, `ndc` the area or network code after the 0.
+ */
+const bracketed = (cc: string, ndc: string) =>
+  `(?:\\((?:0|(?:${cc})${SEP})${ndc}\\)` +
+  `|\\((?:${cc})\\)${SEP}(?:(?:\\(0\\)${SEP})?${ndc}|\\(0?${ndc}\\))` +
+  `|(?:${cc})${SEP}(?:\\(0\\)${SEP}${ndc}|\\(0?${ndc}\\)))`;
+const digits = (count: string) => `(?:${SEP}\\d){${count}}`;
+
+const RS_CC = "\\+381|00381";
+
 /**
  * PHONE_NUMBER (Serbia) — the national numbering plan (RATEL): mobiles
  * 06x + 6–7 digits, geographic numbers 01x–03x + 6–7 digits; +381 / 00381
  * instead of the leading 0; separators space, slash, dot or dash
- * (`011/123-4567` is the customary way to write a Belgrade number).
+ * (`011/123-4567` is the customary way to write a Belgrade number). The
+ * country, area or network code may sit in brackets, `(0)` may follow the
+ * country code, and area codes there are two digits (011) or three (0230).
  */
 export const phone = patternRecognizer({
   id: "sr.phone",
@@ -103,6 +121,12 @@ export const phone = patternRecognizer({
   patterns: [
     { name: "mobile", regex: "(?<![\\d+])(?:\\+381|00381|0)[ /.-]?6\\d(?:[ /.-]?\\d){6,7}(?!\\d)", score: 0.55 },
     { name: "geographic", regex: "(?<![\\d+])(?:\\+381|00381|0)[ /.-]?[1-3]\\d(?:[ /.-]?\\d){6,7}(?!\\d)", score: 0.45 },
+    { name: "mobile-brackets", regex: `(?<![\\d+])${bracketed(RS_CC, "6\\d")}${digits("6,7")}(?!\\d)`, score: 0.55 },
+    {
+      name: "geographic-brackets",
+      regex: `(?<![\\d+])(?:${bracketed(RS_CC, "[1-3]\\d")}${digits("6,7")}|${bracketed(RS_CC, "[1-3]\\d\\d")}${digits("5,6")})(?!\\d)`,
+      score: 0.45,
+    },
   ],
   context: ["tel", "telefon", "тел", "телефон", "mob", "mobilni", "моб", "мобилни", "kontakt", "контакт", "phone"],
   antiContext: NOT_A_PHONE,
@@ -113,6 +137,9 @@ export const phone = patternRecognizer({
       "тел. ⟪011/123-4567⟫",
       "⟪+381 63 123 456⟫",
       "kontakt ⟪021 456 789⟫",
+      "тел. ⟪(011) 123-4567⟫",
+      "⟪(+381) 64 123 4567⟫",
+      "Mob: ⟪+381 (0)64 123 4567⟫",
     ],
     noMatch: ["račun 0641234567", "021 456 789", "06412345"],
   },
