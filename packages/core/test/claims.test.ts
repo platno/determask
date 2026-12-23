@@ -322,6 +322,8 @@ describe("ARCHITECTURE — decisions", () => {
     const text = "CMND 012345678; later: 012345678";
     const engine = createEngine(config, { recognizers: [labelled] });
     expect(engine.anonymize(text, engine.analyze(text).findings).text).toBe("CMND ⟦LABELLED_ID_1⟧; later: ⟦LABELLED_ID_1⟧");
+    // maskJson: the document is the whole value, every string of it.
+    expect(maskJson(engine, ["later: 012345678", "CMND 012345678"]).value).toEqual(["later: ⟦LABELLED_ID_1⟧", "CMND ⟦LABELLED_ID_1⟧"]);
   });
 
   it.todo("D12 protected layer per domain pack: clinical, logs, support (M2, M8)");
