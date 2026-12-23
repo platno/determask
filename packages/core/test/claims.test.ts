@@ -302,7 +302,19 @@ describe("ARCHITECTURE — decisions", () => {
     ] };
     expect(createEngine(config, { recognizers: [twice] }).analyze("x").findings.map((f) => f.score)).toEqual([0.8]);
   });
-  it.todo("D10 alternative overlap strategies: merge-contained, trim, ordered (M1)");
+  it("D10 alternative overlap strategies: merge-contained, trim, ordered, chosen per rule set", () => {
+    const s = (entity: string, start: number, end: number, score: number): Span => ({ entity, start, end, score, recognizer: "t", trace: [] });
+    const reports: Recognizer = { id: "t", entities: ["A", "B", "C"], locales: ["*"], analyze: () => [] };
+    // B is nested in A; C overlaps A's end.
+    const mask = (overlap: "merge-contained" | "trim" | "ordered") => {
+      const engine = createEngine({ configVersion: 1, ruleSets: [{ entities: ["A", "B", "C"], overlap }] }, { recognizers: [reports] });
+      const { text, map } = engine.anonymize("0123456789", [s("A", 0, 7, 0.6), s("B", 2, 4, 0.9), s("C", 5, 10, 0.7)]);
+      return [text, ...Object.values(map)];
+    };
+    expect(mask("merge-contained")).toEqual(["⟦A_1⟧⟦C_1⟧", "01234", "56789"]);
+    expect(mask("trim")).toEqual(["⟦A_1⟧⟦B_1⟧⟦A_2⟧⟦C_1⟧", "01", "23", "4", "56789"]);
+    expect(mask("ordered")).toEqual(["⟦A_1⟧⟦C_1⟧", "0123456", "789"]);
+  });
 
   it("D11 knownValues are first-class per-call input; numbers match whatever their grouping", () => {
     const engine = createEngine(config);

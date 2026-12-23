@@ -20,6 +20,7 @@ version may change the API.
 - CI checks that the built core gives byte-identical output on Node, Bun and in a headless browser, over a shared set of fixtures (`pnpm parity`).
 - `@platno/determask-core/determask.schema.json`: a published JSON Schema for
   the configuration, generated from the code, that states every default.
+- `@platno/determask-core`: a rule set's `overlap` picks how its entities' overlapping findings resolve: `union` (still the default), `merge-contained`, `trim` or `ordered` (D10).
 
 ## [0.1.0-alpha.0] — 2026-11-30
 
