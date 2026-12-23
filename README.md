@@ -10,9 +10,10 @@ the hardest case, where it was proven first.
 
 > **Status: alpha** — `0.1.0-alpha.0`, published under the npm `alpha` tag.
 > What is listed under [What works today](#what-works-today) is built and
-> tested; names, addresses and dates are not detected yet, and no recall
-> figures are published. Evaluate it on your own data before you rely on it
-> for real personal data. See [ROADMAP.md](ROADMAP.md).
+> tested; names, addresses and dates are not detected yet, except Vietnamese
+> dates of birth beside a birth word, and no recall figures are published.
+> Evaluate it on your own data before you rely on it for real personal data.
+> See [ROADMAP.md](ROADMAP.md).
 
 ## Why another redactor
 
