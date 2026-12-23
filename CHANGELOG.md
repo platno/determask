@@ -7,6 +7,7 @@ version may change the API.
 
 ## [Unreleased]
 
+- `@platno/determask-pack-vi`: `vi.date-of-birth` masks a day-first date beside a birth word ("ngày sinh", "sinh ngày", "DOB" …) as `DATE_OF_BIRTH`; other dates stay as they are.
 - Tests: the seeded property tests have a 30 s timeout, so they do not time out on a loaded machine; their case counts are unchanged.
 - Known values match by code point, through one Aho-Corasick automaton, and
   a match includes the combining marks after its last letter: a decomposed

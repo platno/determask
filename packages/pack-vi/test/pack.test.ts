@@ -12,7 +12,7 @@ describe("@platno/determask-pack-vi — pack contract", () => {
     expect(viPack.locales).toEqual(["vi-VN"]);
   });
 
-  it("ships the six documented recognizers", () => {
+  it("ships the seven documented recognizers", () => {
     expect(viPack.recognizers.map((r) => r.id)).toEqual([
       "vi.personal-id",
       "vi.legacy-id-card",
@@ -20,6 +20,7 @@ describe("@platno/determask-pack-vi — pack contract", () => {
       "vi.health-insurance-card",
       "vi.social-insurance-number",
       "vi.phone",
+      "vi.date-of-birth",
     ]);
   });
 
