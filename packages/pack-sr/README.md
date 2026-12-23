@@ -16,11 +16,11 @@ const engine = createEngine({ configVersion: 1, locales: { primary: "sr-RS" } },
 
 | Entity | Recognizer | How | Masked without context? |
 |---|---|---|---|
-| `RS_PERSONAL_ID` | `sr.jmbg` | 13-digit JMBG: a date of birth that exists, plus the check digit | yes (0.9) |
+| `RS_PERSONAL_ID` | `sr.jmbg` | 13-digit JMBG: a date of birth that exists, plus the check digit | yes (0.9); one that fails either check needs "JMBG" / "ЈМБГ", … |
 | `RS_TAX_CODE` | `sr.pib` | 9-digit PIB, ISO 7064 MOD 11,10 check digit | no — needs "PIB" / "ПИБ", … |
 | `RS_BANK_ACCOUNT` | `sr.bank-account` | `BBB-AAAAAAAAAAAAA-CC` (account digits may drop leading zeros) or 18 digits; MOD 97-10 control | dashed form yes (0.9); 18 bare digits need "račun" / "рачун", … |
 | `RS_HEALTH_INSURANCE_NUMBER` | `sr.lbo` | 11-digit LBO | no — needs "LBO" / "ЛБО", "broj osiguranika", … |
-| `PHONE_NUMBER` | `sr.phone` | mobiles 06x and geographic numbers 01x–03x; `+381` / `00381` / `0`; separators space, `/`, `.`, `-` | mobiles yes (0.55); geographic numbers need context |
+| `PHONE_NUMBER` | `sr.phone` | mobiles 06x and geographic numbers 01x–03x; `+381` / `00381` / `0`; country, area or network code optionally in brackets, `(0)` after the country code; separators space, `/`, `.`, `-` | mobiles yes (0.55); geographic numbers need context |
 
 Phones carry `attrs.country = "RS"`.
 
@@ -46,8 +46,11 @@ Phones carry `attrs.country = "RS"`.
   and `рачун`, `račun` and `racun` are the same context word. Latin
   diacritics fold too: `tekuci racun` matches like `tekući račun`.
 - **A JMBG is a real date.** 32 January, 31 April and 29 February 1999 are
-  refused even with a correct check digit. The date is not compared with
-  today, so the same text masks the same way every year (D1).
+  refused without a label, even with a correct check digit. The date is not
+  compared with today, so the same text masks the same way every year (D1).
+- **A mistyped JMBG is still masked after its label.** A wrong check digit or
+  an impossible date after "JMBG", "matični broj", … is masked, and the
+  finding carries `attrs.checksum = "unverified"`.
 - **Numbers next to "račun", "PIB" or "faktura" are not phones.** An invoice
   number shaped like a 064 mobile stays readable after "faktura".
 - **The JMBG reveals more than identity.** It encodes the date of birth,

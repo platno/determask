@@ -3,9 +3,9 @@
  *
  * v0 slice: the known-values recognizer (D11), pluggable recognizers and
  * locale packs (D2/D15), the placeholder operator with document-scoped
- * consistency (D18), union overlap resolution (D10), and strict restore.
- * Pattern recognizers, scoring rule sets, the protected layer and the
- * residual check arrive in M1/M2 — see ROADMAP.md.
+ * consistency (D18), overlap resolution (D10, overlap.ts), ordered rule sets
+ * (D7, rules.ts), and strict restore. The protected layer and the residual
+ * check arrive in M2 — see ROADMAP.md.
  *
  * Fail-closed invariants enforced here (D14/D17/D18/D20):
  *   - unknown config keys, at any level, refuse to load;
@@ -22,7 +22,9 @@
 import { ConfigError, RestoreError, WithheldError } from "./errors.js";
 import { foldText } from "./fold.js";
 import { matchKnownValues } from "./knownValues.js";
+import { compileOverlap, type OverlapConfig } from "./overlap.js";
 import { propagate } from "./propagate.js";
+import { compileRuleSets } from "./rules.js";
 import type {
   AnalyzeContext,
   AnalyzeOptions,
@@ -44,7 +46,7 @@ const PLACEHOLDER = /⟦[A-Z][A-Z0-9_]*_\d+⟧/gu;
 /** Entity ids (catalogue convention): SCREAMING_SNAKE. */
 const ENTITY_ID = /^[A-Z][A-Z0-9_]*$/;
 
-const KNOWN_CONFIG_KEYS = new Set(["configVersion", "name", "locales", "thresholds", "onError"]);
+const KNOWN_CONFIG_KEYS = new Set(["configVersion", "name", "locales", "thresholds", "ruleSets", "onError"]);
 const KNOWN_LOCALES_KEYS = new Set(["primary", "also"]);
 const KNOWN_THRESHOLD_KEYS = new Set(["default", "perEntity"]);
 
@@ -187,40 +189,6 @@ function servesLocale(r: Recognizer, locale: string | undefined): boolean {
   return locale === undefined || r.locales.includes("*") || madeFor(r, locale);
 }
 
-/** Deterministic tie-break (D10): score, then length, then start, then entity. */
-function compareSpans(a: Span, b: Span): number {
-  if (a.score !== b.score) return b.score - a.score;
-  const lenA = a.end - a.start;
-  const lenB = b.end - b.start;
-  if (lenA !== lenB) return lenB - lenA;
-  if (a.start !== b.start) return a.start - b.start;
-  return a.entity < b.entity ? -1 : a.entity > b.entity ? 1 : 0;
-}
-
-/**
- * Resolve overlaps as `union` (D10/F6): overlapping spans merge into one
- * region covering their union, labelled by the winning span.
- */
-function unionOverlaps(findings: readonly Span[]): Span[] {
-  const byPosition = [...findings].sort((a, b) => a.start - b.start || b.end - a.end);
-  const merged: { start: number; end: number; members: Span[] }[] = [];
-
-  for (const span of byPosition) {
-    const last = merged[merged.length - 1];
-    if (last !== undefined && span.start < last.end) {
-      last.end = Math.max(last.end, span.end);
-      last.members.push(span);
-    } else {
-      merged.push({ start: span.start, end: span.end, members: [span] });
-    }
-  }
-
-  return merged.map(({ start, end, members }) => {
-    const winner = [...members].sort(compareSpans)[0] as Span;
-    return { ...winner, start, end };
-  });
-}
-
 function isValidSpan(span: Span, length: number): boolean {
   return (
     Number.isInteger(span.start) &&
@@ -292,10 +260,13 @@ function assertDeclaredCoverage(config: EngineConfig, recognizers: readonly Reco
   }
 }
 
-export function createEngine(config: EngineConfig, options: EngineOptions = {}): Engine {
+export function createEngine(config: EngineConfig & OverlapConfig, options: EngineOptions = {}): Engine {
   validateConfig(config);
   const recognizers = collectRecognizers(options);
   assertDeclaredCoverage(config, recognizers);
+  const reported = new Set(recognizers.flatMap((r) => r.entities));
+  const overlap = compileOverlap(config.ruleSets, reported);
+  const applyRuleSets = compileRuleSets(overlap.ruleSets, reported);
   const defaultThreshold = config.thresholds?.default ?? DEFAULT_THRESHOLD;
   const perEntity = config.thresholds?.perEntity ?? {};
   const threshold = (entity: string): number =>
@@ -308,13 +279,14 @@ export function createEngine(config: EngineConfig, options: EngineOptions = {}):
     // must still find a JMBG, not silently run the generic recognizers alone.
     const locale = requested !== undefined && recognizers.some((r) => madeFor(r, requested)) ? requested : undefined;
     const views: TextViews = { original: text, folded: foldText(text) };
-    const findings: Span[] = [];
+    const known: Span[] = [];
+    const detected: Span[] = [];
 
     if (analyzeOptions.knownValues !== undefined) {
       for (const entity of Object.keys(analyzeOptions.knownValues)) {
         assertEntityId(entity, "knownValues", WithheldError);
       }
-      findings.push(...matchKnownValues(views, analyzeOptions.knownValues));
+      known.push(...matchKnownValues(views, analyzeOptions.knownValues));
     }
 
     const ctx: AnalyzeContext = {
@@ -338,9 +310,12 @@ export function createEngine(config: EngineConfig, options: EngineOptions = {}):
         }
         assertEntityId(span.entity, `recognizer ${r.id}`, WithheldError);
       }
-      findings.push(...spans);
+      detected.push(...spans);
     }
 
+    // D7: rules run on the best-supported duplicate — clamping can tie two
+    // scores — and never on known values, which no rule may unmask.
+    const findings = [...known, ...applyRuleSets(dedupeSameType(detected), views)];
     const kept = dedupeSameType(findings).filter((f) => f.score >= threshold(f.entity));
     const all = dedupeSameType([...kept, ...propagate(views, kept)]);
     all.sort((a, b) => a.start - b.start || a.end - b.end);
@@ -365,7 +340,7 @@ export function createEngine(config: EngineConfig, options: EngineOptions = {}):
       }
     }
 
-    const resolved = unionOverlaps(findings.map((s) => snapToCodePoints(s, text))); // left to right
+    const resolved = overlap.resolve(findings.map((s) => snapToCodePoints(s, text))); // left to right
     const counters = new Map<string, number>();
     const byValue = new Map<string, string>(); // entity\0value -> placeholder (document scope)
     const map: Record<string, string> = {};

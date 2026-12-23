@@ -31,8 +31,9 @@ jobs:
       - run: pnpm lint:scale           # the whole engine is linear in the text length
 
   runtimes:
-    # D1: the same built package gives byte-identical results on Bun and Deno.
-    # The smoke script runs ON the runtime itself — `bun x vitest` would run Node.
+    # D1: the same built package gives byte-identical results on Node, Bun, Deno
+    # and in a headless browser. The smoke script runs ON the runtime itself —
+    # `bun x vitest` would run Node.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -49,6 +50,7 @@ jobs:
       - run: pnpm build
       - run: bun scripts/smoke.mjs
       - run: deno run --allow-read scripts/smoke.mjs
+      - run: pnpm parity               # Node, Bun and headless Chromium, compared byte for byte
 
   licenses:
     runs-on: ubuntu-latest

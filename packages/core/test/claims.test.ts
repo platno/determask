@@ -29,6 +29,9 @@ import {
 import { createStreamRestorer } from "../src/index.js";
 import { keywordPrefilter } from "../src/ahoCorasick.js";
 import { compileValues } from "../src/knownValues.js";
+import type { Rule } from "../src/rules.js";
+import * as core from "../src/index.js";
+import * as json from "../src/json.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const config = { configVersion: 1 } as const;
@@ -109,7 +112,28 @@ describe("README — design paragraph", () => {
     });
     expect(findings.map((f) => f.entity)).toEqual(["PHONE_NUMBER", "PERSON"]);
   });
-  it.todo("R9 a digit/punctuation view feeds numeric PATTERN recognizers, not only known values (M1)");
+  it("R9 a digit/punctuation view feeds numeric PATTERN recognizers, not only known values", () => {
+    const phone = patternRecognizer({
+      id: "claims.phone",
+      entity: "PHONE_NUMBER",
+      locales: ["*"],
+      patterns: [{ name: "phone", regex: "(?<!\\d)0\\d{3}-?\\d{3}-?\\d{3}(?!\\d)", score: 1 }],
+      examples: { match: ["⟪0912-345-678⟫"], noMatch: ["0912"] },
+    });
+    const onDigits: Recognizer = {
+      ...phone,
+      analyze: ({ original }, ctx) => phone.analyze({ original, folded: foldText(original, "digits") }, ctx),
+    };
+    const engine = createEngine(config, { recognizers: [onDigits] });
+    const text = "😀 Giường 12 0912 345 678; 0913.345.678; 0914 – 345 – 678; (0915) 345-678.";
+    const { findings } = engine.analyze(text);
+    expect(findings.map((f) => text.slice(f.start, f.end))).toEqual([
+      "0912 345 678",
+      "0913.345.678",
+      "0914 – 345 – 678",
+      "0915) 345-678",
+    ]);
+  });
 
   it("R10 built-in patterns are ReDoS-safe: static lint plus the n-vs-4n timing gate on real patterns", async () => {
     // What the gates refuse is in redos.test.ts; here, every pattern we ship passes both.
@@ -175,7 +199,13 @@ describe("ARCHITECTURE — decisions", () => {
     expect(ci).toContain("bun scripts/smoke.mjs");
     expect(ci).toContain("deno run --allow-read scripts/smoke.mjs");
   });
-  it.todo("D1 identical output in browsers (M1)");
+  it("D1 identical output on Node, Bun and in a headless browser, over the core fixtures", { timeout: 120_000 }, () => {
+    // Runs the built core, so it needs `pnpm build` first. runtimes.test.ts proves the gate can fail.
+    const gate = spawnSync("node", [join(ROOT, "scripts/runtime-parity.mjs")], { encoding: "utf8" });
+    expect(gate.status, gate.stderr).toBe(0);
+    expect(gate.stdout).toContain("identical on node, bun, chromium");
+    expect(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")).toContain("pnpm parity");
+  });
 
   it("D2 the analyzer/anonymizer split: analyze returns spans, anonymize takes any spans", () => {
     const engine = createEngine(config);
@@ -251,7 +281,19 @@ describe("ARCHITECTURE — decisions", () => {
     expect(scores(code({ validate: () => ({ score: 0.9 }) }), "ab123")).toEqual([0.9]); // regraded
     expect(scores(code({ validate: () => false }), "code ab123")).toEqual([]); // rejected
   });
-  it.todo("D7 ordered rule sets (hotword, exclusion, adjustment) clamped at each step, Google-style (M1)");
+  it("D7 ordered rule sets (hotword, exclusion, adjustment) clamped at each step, Google-style", () => {
+    const sure = code({ patterns: [{ name: "code", regex: "ab\\d{3}", score: 1 }] });
+    const ruled = (text: string, ...rules: Rule[]) =>
+      createEngine({ ...config, ruleSets: [{ entities: ["TEST_CODE"], rules }] }, { recognizers: [sure] })
+        .analyze(text)
+        .findings.map((f) => f.score);
+    const up: Rule = { type: "adjustment", levels: 1 };
+    const down: Rule = { type: "adjustment", levels: -1 };
+    expect(ruled("ab123", up, down)).toEqual([0.75]); // VERY_LIKELY +1 -1 is LIKELY: clamped at each step
+    expect(ruled("ab123", down, up)).toEqual([1]); // the order changes the result
+    expect(ruled("lot ab123", up, { type: "hotword", words: ["lot"], levels: -2 })).toEqual([0.5]);
+    expect(ruled("ab123 ab456", { type: "exclusion", values: ["AB123"] }, up)).toEqual([1]); // ab123 dropped for good
+  });
 
   it("D8 context matches whole words; negative words count only before the value, and only when they are the nearest label; windows stop at the nearest number", () => {
     expect(scores(code(), "barcode ab123")).toEqual([]); // not a whole word
@@ -278,7 +320,19 @@ describe("ARCHITECTURE — decisions", () => {
     ] };
     expect(createEngine(config, { recognizers: [twice] }).analyze("x").findings.map((f) => f.score)).toEqual([0.8]);
   });
-  it.todo("D10 alternative overlap strategies: merge-contained, trim, ordered (M1)");
+  it("D10 alternative overlap strategies: merge-contained, trim, ordered, chosen per rule set", () => {
+    const s = (entity: string, start: number, end: number, score: number): Span => ({ entity, start, end, score, recognizer: "t", trace: [] });
+    const reports: Recognizer = { id: "t", entities: ["A", "B", "C"], locales: ["*"], analyze: () => [] };
+    // B is nested in A; C overlaps A's end.
+    const mask = (overlap: "merge-contained" | "trim" | "ordered") => {
+      const engine = createEngine({ configVersion: 1, ruleSets: [{ entities: ["A", "B", "C"], overlap }] }, { recognizers: [reports] });
+      const { text, map } = engine.anonymize("0123456789", [s("A", 0, 7, 0.6), s("B", 2, 4, 0.9), s("C", 5, 10, 0.7)]);
+      return [text, ...Object.values(map)];
+    };
+    expect(mask("merge-contained")).toEqual(["⟦A_1⟧⟦C_1⟧", "01234", "56789"]);
+    expect(mask("trim")).toEqual(["⟦A_1⟧⟦B_1⟧⟦A_2⟧⟦C_1⟧", "01", "23", "4", "56789"]);
+    expect(mask("ordered")).toEqual(["⟦A_1⟧⟦C_1⟧", "0123456", "789"]);
+  });
 
   it("D11 knownValues are first-class per-call input; numbers match whatever their grouping", () => {
     const engine = createEngine(config);
@@ -298,6 +352,8 @@ describe("ARCHITECTURE — decisions", () => {
     const text = "CMND 012345678; later: 012345678";
     const engine = createEngine(config, { recognizers: [labelled] });
     expect(engine.anonymize(text, engine.analyze(text).findings).text).toBe("CMND ⟦LABELLED_ID_1⟧; later: ⟦LABELLED_ID_1⟧");
+    // maskJson: the document is the whole value, every string of it.
+    expect(maskJson(engine, ["later: 012345678", "CMND 012345678"]).value).toEqual(["later: ⟦LABELLED_ID_1⟧", "CMND ⟦LABELLED_ID_1⟧"]);
   });
 
   it.todo("D12 protected layer per domain pack: clinical, logs, support (M2, M8)");
@@ -354,7 +410,19 @@ describe("ARCHITECTURE — decisions", () => {
     expect(() => code({ examples: { match: [], noMatch: [] } })).toThrow(ConfigError);
     expect(checkExamples(code())).toEqual([]);
   });
-  it.todo("D20 a published JSON Schema states every default (M1)");
+  it("D20 a published JSON Schema states every default", async () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "packages/core/package.json"), "utf8")) as Record<string, unknown>;
+    expect(pkg["files"]).toContain("determask.schema.json");
+    expect(pkg["exports"]).toHaveProperty(["./determask.schema.json"], "./determask.schema.json");
+
+    // Generated again from the code under test: a default, key or type changed
+    // in the code but not in the published file fails here (`pnpm schema`).
+    const generator = new URL("../../../scripts/schema.mjs", import.meta.url).href;
+    const { buildSchema } = (await import(generator)) as { buildSchema: (code: object) => unknown };
+    const published: unknown = JSON.parse(readFileSync(join(ROOT, "packages/core/determask.schema.json"), "utf8"));
+    expect(published).toEqual(buildSchema({ ...core, ...json }));
+    expect(published).toHaveProperty("properties.thresholds.properties.default.default", core.DEFAULT_THRESHOLD);
+  });
 
   it("D21 licence, notice, third-party notices, DCO and security policy are in the repository", () => {
     for (const f of ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "CONTRIBUTING.md", "SECURITY.md"]) {

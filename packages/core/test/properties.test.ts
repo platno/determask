@@ -4,7 +4,15 @@
  * code: it only knows which code units some span covered.
  */
 import { describe, expect, it } from "vitest";
-import { createEngine, foldText, foldValue, hasWordBoundaries, matchKnownValues, type Span } from "../src/index.js";
+import {
+  createEngine,
+  foldText,
+  foldValue,
+  hasWordBoundaries,
+  matchKnownValues,
+  patternRecognizer,
+  type Span,
+} from "../src/index.js";
 
 /** mulberry32 — a tiny deterministic PRNG. */
 function prng(seed: number): () => number {
@@ -63,8 +71,11 @@ function covered(text: string, spans: readonly Span[]): boolean[] {
 
 const engine = createEngine({ configVersion: 1 });
 const CASES = 20_000;
+// Thousands of cases take seconds of CPU, and more when other test files
+// (ones that start a browser, say) run beside them: the 5 s default is too short.
+const TIMEOUT = { timeout: 30_000 };
 
-describe(`anonymize/restore properties (${CASES} seeded random cases)`, () => {
+describe(`anonymize/restore properties (${CASES} seeded random cases)`, TIMEOUT, () => {
   it("never leaves a covered code unit in clear, and changes nothing else", () => {
     const rand = prng(0xdec0de);
     for (let k = 0; k < CASES; k++) {
@@ -104,7 +115,7 @@ describe(`anonymize/restore properties (${CASES} seeded random cases)`, () => {
   });
 });
 
-describe("known values: one-pass matching equals a search per value (D6, D11)", () => {
+describe("known values: one-pass matching equals a search per value (D6, D11)", TIMEOUT, () => {
   // The reference is the per-value indexOf search the automaton replaced.
   function reference(text: string, values: Record<string, string[]>): string[] {
     const { text: folded, starts, ends } = foldText(text);
@@ -139,6 +150,66 @@ describe("known values: one-pass matching equals a search per value (D6, D11)", 
         (s) => `${s.entity}@${s.start}-${s.end}`,
       );
       expect(got, JSON.stringify({ text, values })).toEqual(reference(text, values));
+    }
+  });
+});
+
+describe("folded views: offsets round-trip (D3, D4)", TIMEOUT, () => {
+  const SEPARATORS = [" ", ".", "-", "/", "(", ")", "–", "\u00a0", "\u200b", "\t"];
+  // One- and many-unit folds, digits of other scripts (one astral), and things that fold to nothing.
+  const letters = [...ALPHABET, ...SEPARATORS, "1", "٣", "７", "𞥙", "ß", "ﬁ", "Љ", "ъ", "ـ", "…", "⑴", "+", "\ud800"];
+  const pick = (rand: () => number, from: readonly string[], count: number) =>
+    Array.from({ length: count }, () => from[Math.floor(rand() * from.length)]).join("");
+
+  for (const view of ["text", "digits"] as const) {
+    it(`${view}: every unit maps to whole code points, in order, and any digit-to-digit slice refolds to itself`, () => {
+      const rand = prng(0xf01d);
+      let slices = 0;
+      for (let k = 0; k < CASES; k++) {
+        const original = pick(rand, letters, 1 + Math.floor(rand() * 30));
+        const { text, starts, ends } = foldText(original, view);
+        const label = `case ${k}: ${JSON.stringify(original)}`;
+        expect([starts.length, ends.length], label).toEqual([text.length, text.length]);
+        const edges = new Set([0]);
+        let edge = 0;
+        for (const cp of original) edges.add((edge += cp.length));
+        const at: number[] = [];
+        for (let i = 0; i < text.length; i++) {
+          const [s, e] = [starts[i] as number, ends[i] as number];
+          const ordered = i === 0 || (s >= (starts[i - 1] as number) && e >= (ends[i - 1] as number));
+          expect(s < e && edges.has(s) && edges.has(e) && ordered, label).toBe(true);
+          // A digit that is a code point of its own ("⑴" folds to three units).
+          if (/\d/u.test(text[i] as string) && /^\p{Nd}$/u.test(original.slice(s, e))) at.push(i);
+        }
+        if (at.length === 0) continue;
+        const [a, b] = [at[Math.floor(rand() * at.length)] as number, at[Math.floor(rand() * at.length)] as number];
+        const [from, to] = [Math.min(a, b), Math.max(a, b)];
+        expect(foldText(original.slice(starts[from], ends[to]), view).text, label).toBe(text.slice(from, to + 1));
+        slices++;
+      }
+      expect(slices).toBeGreaterThan(CASES / 2);
+    });
+  }
+
+  it("a numeric pattern on the digits view finds a phone at its original offsets, however it is grouped", () => {
+    const phone = patternRecognizer({
+      id: "prop.phone",
+      entity: "PHONE_NUMBER",
+      locales: ["*"],
+      patterns: [{ name: "phone", regex: "(?<!\\d)0\\d{3}-?\\d{3}-?\\d{3}(?!\\d)", score: 1 }],
+      examples: { match: ["⟪0912-345-678⟫"], noMatch: ["0912"] },
+    });
+    const rand = prng(0x0912);
+    for (let k = 0; k < CASES; k++) {
+      const gap = () => pick(rand, SEPARATORS, Math.floor(rand() * 4));
+      const number = `0912${gap()}345${gap()}678`;
+      // At most 8 random code points a side: too few digits to be a phone themselves.
+      const before = `${pick(rand, letters, Math.floor(rand() * 9))}x`;
+      const original = `${before}${number}x${pick(rand, letters, Math.floor(rand() * 9))}`;
+      const spans = phone.analyze({ original, folded: foldText(original, "digits") }, { locale: "und" });
+      expect(spans.map((s) => [s.start, s.end]), `case ${k}: ${JSON.stringify(original)}`).toEqual([
+        [before.length, before.length + number.length],
+      ]);
     }
   });
 });
