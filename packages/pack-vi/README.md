@@ -20,7 +20,7 @@ const engine = createEngine({ configVersion: 1, locales: { primary: "vi-VN" } },
 | `VN_TAX_CODE` | `vi.tax-code` | 10-digit MST, optional `-` + 3-digit branch; mod-11 check digit | no — needs "MST", "mã số thuế", … |
 | `VN_HEALTH_INSURANCE_CARD` | `vi.health-insurance-card` | 15-character BHYT code: 2 letters, benefit level 1–5, province, 10 digits | yes (0.6) |
 | `VN_SOCIAL_INSURANCE_NUMBER` | `vi.social-insurance-number` | 10-digit mã số BHXH | no — needs "BHXH", … |
-| `PHONE_NUMBER` | `vi.phone` | mobiles and landlines after the 2018 conversion, `+84` / `0084` / `0`; pre-2018 11-digit mobiles with context | yes, except legacy mobiles |
+| `PHONE_NUMBER` | `vi.phone` | mobiles and landlines after the 2018 conversion, `+84` / `0084` / `0`; country or area code optionally in brackets, `(0)` after the country code; pre-2018 11-digit mobiles with context | yes, except legacy mobiles |
 | `DATE_OF_BIRTH` | `vi.date-of-birth` | day-first dates that exist in the calendar: `05/03/1990`, `5/3/1990`, `05-03-1990`, `05.03.1990`, "ngày 05 tháng 03 năm 1990" | no — needs "ngày sinh", "sinh ngày", "ngày tháng năm sinh", "DOB" or "date of birth" |
 
 Phones carry `attrs.country = "VN"`.

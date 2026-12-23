@@ -7,6 +7,7 @@ version may change the API.
 
 ## [Unreleased]
 
+- `pack-vi`, `pack-sr`, `pack-my`: phone numbers with a bracketed country, area or network code, or a `(0)` after the country code, are masked whole (`(028) …`, `(+381) …`, `+60 (0)12 …`).
 - `@platno/determask-pack-vi`: `vi.date-of-birth` masks a day-first date beside a birth word ("ngày sinh", "sinh ngày", "DOB" …) as `DATE_OF_BIRTH`; other dates stay as they are.
 - `@platno/determask-pack-sr`, `@platno/determask-pack-vi`: a labelled JMBG or CCCD that fails its check is masked, with `attrs.checksum = "unverified"`; without a label it is left as before.
 - Tests: the seeded property tests have a 30 s timeout, so they do not time out on a loaded machine; their case counts are unchanged.

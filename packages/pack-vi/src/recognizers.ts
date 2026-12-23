@@ -141,13 +141,32 @@ const PHONE_CONTEXT = [
  */
 const NOT_A_PHONE = [...NOT_PERSONAL, "mst", "mã số thuế", "tax code", "stk", "số tài khoản"];
 
+const SEP = "[ .-]?";
+
+/**
+ * The start of a number written with brackets: `(0NN)` or `(+CC NN)`;
+ * `(+CC) NN` and `+CC (NN)`; and the optional `(0)` of `+CC (0)NN`. Every
+ * branch needs a matched pair, so the plain patterns keep the other forms.
+ * `cc` is the country code, `ndc` the area or network code after the 0.
+ */
+const bracketed = (cc: string, ndc: string) =>
+  `(?:\\((?:0|(?:${cc})${SEP})${ndc}\\)` +
+  `|\\((?:${cc})\\)${SEP}(?:(?:\\(0\\)${SEP})?${ndc}|\\(0?${ndc}\\))` +
+  `|(?:${cc})${SEP}(?:\\(0\\)${SEP}${ndc}|\\(0?${ndc}\\)))`;
+const digits = (count: string) => `(?:${SEP}\\d){${count}}`;
+
+const VN_CC = "\\+84|0084";
+const VN_MOBILE_CODE = "(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9\\d)";
+
 /**
  * PHONE_NUMBER (Vietnam) — the numbering plan after the 2018 conversion
  * (Ministry of Information and Communications Circular 22/2014 and its 2018
  * amendments): mobiles 0 + 3[2-9] | 5[25689] | 7[06-9] | 8[1-9] | 9x + 7
  * digits; landlines 0 + 2x + 8 digits; +84 / 0084 instead of the leading 0.
  * Pre-2018 11-digit mobiles (01[2689]…) still appear in old records and
- * need context. Separators: one space, dot or dash between digits.
+ * need context. Separators: one space, dot or dash between digits. The
+ * country or area code may sit in brackets, `(0)` may follow the country
+ * code, and area codes there are two digits (024, 028) or three (0236).
  */
 export const phone = patternRecognizer({
   id: "vi.phone",
@@ -161,6 +180,13 @@ export const phone = patternRecognizer({
     },
     { name: "landline", regex: "(?<![\\d+])(?:\\+84|0084|0)[ .-]?2\\d(?:[ .-]?\\d){8}(?!\\d)", score: 0.5 },
     { name: "legacy-mobile", regex: "(?<![\\d+])(?:\\+84|0)1[2689](?:[ .-]?\\d){8}(?!\\d)", score: 0.3 },
+    { name: "mobile-brackets", regex: `(?<![\\d+])${bracketed(VN_CC, VN_MOBILE_CODE)}${digits("7")}(?!\\d)`, score: 0.55 },
+    {
+      name: "landline-brackets",
+      regex: `(?<![\\d+])(?:${bracketed(VN_CC, "2\\d")}${digits("8")}|${bracketed(VN_CC, "2\\d\\d")}${digits("7")})(?!\\d)`,
+      score: 0.5,
+    },
+    { name: "legacy-mobile-brackets", regex: `(?<![\\d+])${bracketed("\\+84", "1[2689]")}${digits("8")}(?!\\d)`, score: 0.3 },
   ],
   context: PHONE_CONTEXT,
   antiContext: NOT_A_PHONE,
@@ -172,6 +198,9 @@ export const phone = patternRecognizer({
       "BN ⟪0383456789⟫",
       "Điện thoại bàn ⟪024 3825 1234⟫",
       "SĐT cũ ⟪01223456789⟫",
+      "ĐT ⟪(028) 3812 4477⟫",
+      "⟪(+84) 912 345 678⟫, ⟪(+84)912345678⟫",
+      "Liên hệ ⟪+84 (0)912 345 678⟫",
     ],
     noMatch: [
       "Invoice 0312345678", // the founding research's numbers-only probe

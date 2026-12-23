@@ -248,3 +248,29 @@ describe("MYKAD_PB_CODES — JPN's Kod Negeri and Kod Negara", () => {
     }
   });
 });
+
+describe("phones with a bracketed country or area code", () => {
+  it("masks the whole written form, brackets and (0) included", () => {
+    for (const p of [
+      "(+60) 12 345 6789", "+60 (0)12 345 6789", "(0060) 12-345 6789", "(+60) (0)12 345 6789",
+      "(012) 345 6789", "(015) 4600 1234", "+60 (12) 345 6789", "(+60 12) 345 6789", "(60) 12 345 6789",
+      "60 (0)12 345 6789", "(+60) 3-2345 6789", "+60 (0)3 2345 6789", "+60 (3) 2345 6789",
+      "+60 (03) 2345 6789", "(+60) 82 234 567", "+60 (0)82 234 567", "(603) 2345 6789",
+    ]) {
+      // the masked text, not the findings: "+60 (03) …" also holds "(03) …", and the union takes both
+      expect(masked(`hubungi ${p}.`), p).toBe("hubungi ⟦PHONE_NUMBER_1⟧.");
+    }
+  });
+
+  it("scores a bracketed +60 as the plain one", () => {
+    for (const p of ["(+60) 12 345 6789", "+60 (0)3 2345 6789"]) {
+      expect(engine.analyze(p).findings[0], p).toMatchObject({ score: 0.7, attrs: { country: "MY" } });
+    }
+  });
+
+  it("keeps anti-context and length rules", () => {
+    for (const s of ["Invoice no. (+60) 12 345 6789", "(+60) 12 345 678", "+60 (0)3 1234 5678", "(015) 234 5678", "(081) 234 567"]) {
+      expect(found(s), s).toEqual([]);
+    }
+  });
+});

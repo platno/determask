@@ -16,7 +16,7 @@ const engine = createEngine({ configVersion: 1, locales: { primary: "ms-MY" } },
 | Entity | Recognizer | How | Masked without context? |
 |---|---|---|---|
 | `MY_NRIC` | `my.nric` | 12-digit MyKad number `YYMMDD-PB-###G`, with hyphens, spaces or neither; a real date of birth and JPN's place-of-birth (PB) codes | yes — 0.85 with a listed PB code, 0.6 with an unlisted one; twelve digits that open with no real date need an IC word (0.55) |
-| `PHONE_NUMBER` | `my.phone` | mobiles `01Y` + 7 or 8 digits (`011-2345 6789`), `015` + 8; landlines `03`–`07`, `09` + 7 or 8 digits, `082`–`089` + 6; with `0`, `+60`, `0060` or a bare `60`; area code optionally in brackets | yes — 0.7 with `+60` / `0060`, 0.55 for a mobile, 0.5 for a landline |
+| `PHONE_NUMBER` | `my.phone` | mobiles `01Y` + 7 or 8 digits (`011-2345 6789`), `015` + 8; landlines `03`–`07`, `09` + 7 or 8 digits, `082`–`089` + 6; with `0`, `+60`, `0060` or a bare `60`; country, area or network code optionally in brackets, `(0)` after the country code | yes — 0.7 with `+60` / `0060`, 0.55 for a mobile, 0.5 for a landline |
 | `MY_PASSPORT` | `my.passport` | a letter + 8 digits (`A12345678`) | no — needs "passport", "pasport", … |
 
 MyKad findings carry `attrs.date` (`"valid"` or `"invalid"`) and

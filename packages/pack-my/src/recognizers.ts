@@ -110,15 +110,35 @@ const MOBILE = `1${SEP}(?:[0-46-9]${digits("7,8")}|5${digits("8")})`;
  * and Labuan's 82–89 a 6-digit one; a subscriber number starts with 2–9.
  */
 const LANDLINE = `(?:[3-79]${SEP}[2-9]${digits("6,7")}|8[2-9]${SEP}[2-9]${digits("5")})`;
-const LANDLINE_IN_BRACKETS = `\\(0(?:[3-79]\\)${SEP}[2-9]${digits("6,7")}|8[2-9]\\)${SEP}[2-9]${digits("5")})`;
+
+/**
+ * The start of a number written with brackets: `(0N)` or `(+60 N)`;
+ * `(+CC) NN` and `+CC (NN)`; and the optional `(0)` of `+CC (0)NN`. Every
+ * branch needs a matched pair, so the plain patterns keep the other forms.
+ * `opened` is what may stand before the code inside its own bracket, `cc`
+ * the country code, `ndc` the area or network code after the 0.
+ */
+const bracketed = (opened: string, cc: string, ndc: string) =>
+  `(?:\\((?:${opened})${ndc}\\)` +
+  `|\\((?:${cc})\\)${SEP}(?:(?:\\(0\\)${SEP})?${ndc}|\\(0?${ndc}\\))` +
+  `|(?:${cc})${SEP}(?:\\(0\\)${SEP}${ndc}|\\(0?${ndc}\\)))`;
+/** MOBILE and LANDLINE again, split after the code so that it can be bracketed. */
+const bracketedNumber = (opened: string, cc: string, kind: "mobile" | "landline") => {
+  const code = (ndc: string) => bracketed(opened, cc, ndc);
+  return kind === "mobile"
+    ? `(?:${code(`1${SEP}[0-46-9]`)}${digits("7,8")}|${code(`1${SEP}5`)}${digits("8")})`
+    : `(?:${code("[3-79]")}${SEP}[2-9]${digits("6,7")}|${code("8[2-9]")}${SEP}[2-9]${digits("5")})`;
+};
+const PLUS_60 = "(?:\\+|00)60";
 
 /**
  * PHONE_NUMBER (Malaysia) — mobiles and landlines per MCMC's Numbering and
  * Electronic Addressing Plan,
  * https://www.mcmc.gov.my/skmmgovmy/media/General/registers/Numbering-and-Electronic-Addressing-Plan.pdf
  * Written with the trunk 0, with +60 / 0060, or with a bare 60 (as in
- * wa.me links); a space, dot or dash may stand between any two digits, and
- * an area code may sit in brackets. Masked without context.
+ * wa.me links); a space, dot or dash may stand between any two digits, the
+ * country, area or network code may sit in brackets, and `(0)` may follow
+ * the country code. Masked without context.
  */
 export const phone = patternRecognizer({
   id: "my.phone",
@@ -128,7 +148,10 @@ export const phone = patternRecognizer({
     { name: "international", regex: `(?<![\\d+])(?:\\+|00)60${SEP}(?:${MOBILE}|${LANDLINE})(?!\\d)`, score: 0.7 },
     { name: "mobile", regex: `(?<![\\d+])(?:60|0)${SEP}${MOBILE}(?!\\d)`, score: 0.55 },
     { name: "landline", regex: `(?<![\\d+])(?:60|0)${SEP}${LANDLINE}(?!\\d)`, score: 0.5 },
-    { name: "landline-brackets", regex: `(?<![\\d+])${LANDLINE_IN_BRACKETS}(?!\\d)`, score: 0.5 },
+    { name: "international-brackets", regex: `(?<![\\d+])${bracketedNumber(`${PLUS_60}${SEP}`, PLUS_60, "mobile")}(?!\\d)`, score: 0.7 },
+    { name: "international-landline-brackets", regex: `(?<![\\d+])${bracketedNumber(`${PLUS_60}${SEP}`, PLUS_60, "landline")}(?!\\d)`, score: 0.7 },
+    { name: "mobile-brackets", regex: `(?<![\\d+])${bracketedNumber(`0|60${SEP}`, "60", "mobile")}(?!\\d)`, score: 0.55 },
+    { name: "landline-brackets", regex: `(?<![\\d+])${bracketedNumber(`0|60${SEP}`, "60", "landline")}(?!\\d)`, score: 0.5 },
   ],
   context: [
     "tel", "telefon", "telefon bimbit", "bimbit", "phone", "mobile", "hp", "h/p", "handphone",
@@ -149,6 +172,7 @@ export const phone = patternRecognizer({
       "Klinik ⟪04-234 5678⟫",
       "Kuching ⟪082-234 567⟫",
       "Rumah ⟪(03) 2345 6789⟫, ⟪(088) 234 567⟫",
+      "⟪(+60) 12 345 6789⟫, ⟪+60 (0)12 345 6789⟫",
     ],
     noMatch: [
       "Invoice no. 0123456789",
