@@ -13,6 +13,7 @@ version may change the API.
   "Hoà" no longer leaves its accent in the masked text (D6).
 - `foldText(text, "digits")`: a view for numeric patterns that folds each separator run between two digits to one "-", with offsets back to the original text.
 - `@platno/determask-core`: `config.ruleSets` runs hotword, exclusion and adjustment rules in declared order, clamping the score to [0, 1] after each one.
+- `maskJson` propagates a detected value across every string: one labelled in one field or message is masked, with the same placeholder, where it is repeated bare in another (D11).
 - CI checks that the built core gives byte-identical output on Node, Bun and in a headless browser, over a shared set of fixtures (`pnpm parity`).
 - `@platno/determask-core/determask.schema.json`: a published JSON Schema for
   the configuration, generated from the code, that states every default.

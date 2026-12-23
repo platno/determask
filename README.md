@@ -151,7 +151,10 @@ const engine = createEngine(config, { packs: [viPack], recognizers: [myMrnRecogn
 Structured data — a log record, an API payload, an error event — goes
 through `maskJson`, which masks every string (and, by default, keys and
 numbers) with one placeholder map, reads each value with its property name
-as extra context, and withholds anything that is not plain JSON:
+as extra context, and withholds anything that is not plain JSON.
+Propagation runs across every string of the value: one that a label, a
+property name or a validator vouched for in one string is masked, with the
+same placeholder, wherever it is repeated in the others:
 
 ```ts
 import { createEngine, maskJson, restoreJson } from "@platno/determask-core";
