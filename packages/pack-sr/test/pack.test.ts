@@ -168,3 +168,52 @@ describe("isRsAccount — MOD 97-10 control digits", () => {
     expect(isRsAccount("26000560100161137")).toBe(false);
   });
 });
+
+describe("a JMBG that fails its check", () => {
+  // wrong check digit, 29 February 1999, day 32
+  const failing = ["0101990710009", "2902999710011", "3201990710000"];
+
+  it("is masked after its label, marked unverified", () => {
+    for (const j of failing) {
+      for (const text of [`JMBG: ${j}`, `ЈМБГ ${j}`]) {
+        const { findings } = engine.analyze(text);
+        expect(engine.anonymize(text, findings).text, text).toMatch(/⟦RS_PERSONAL_ID_1⟧$/);
+        expect(findings[0]!.attrs, text).toEqual({ checksum: "unverified" });
+      }
+    }
+  });
+
+  it("is left alone without a label", () => {
+    for (const j of failing) expect(found(j), j).toEqual([]);
+  });
+
+  it("does not mark a valid JMBG, which needs no label", () => {
+    const [finding] = engine.analyze("0101990710008").findings;
+    expect(finding!.entity).toBe("RS_PERSONAL_ID");
+    expect(finding!.attrs).toBeUndefined();
+  });
+});
+
+describe("phones with a bracketed country or area code", () => {
+  it("masks the whole written form, brackets and (0) included", () => {
+    for (const p of [
+      "(011) 123-4567", "(+381) 64 123 4567", "+381 (0)64 123 4567", "(00381) 64 123 4567",
+      "(+381) (0)64 123 4567", "(064) 123-4567", "+381 (64) 123 4567", "+381 (011) 123-4567",
+      "(+381 11) 123-4567", "(+381) (11) 123-4567", "(011)/123-4567",
+      "(0230) 12-345", "+381 (230) 123-456", // four-digit area codes are shorter after the bracket
+    ]) {
+      expect(found(`tel. ${p}.`), p).toEqual([`PHONE_NUMBER:${p}`]);
+    }
+  });
+
+  it("scores as the plain forms do: a mobile is masked alone, a geographic number needs context", () => {
+    expect(found("zovi (+381) 64 123 4567")).toEqual(["PHONE_NUMBER:(+381) 64 123 4567"]);
+    expect(found("zovi (011) 123-4567")).toEqual([]);
+  });
+
+  it("keeps anti-context and length rules", () => {
+    for (const s of ["račun (064) 123-4567", "faktura +381 (0)64 123 4567", "tel (011) 12-345", "tel (+381) 64 12345"]) {
+      expect(found(s), s).toEqual([]);
+    }
+  });
+});

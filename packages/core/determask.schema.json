@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/platno/determask/main/packages/core/determask.schema.json",
+  "$comment": "Generated from the code by scripts/schema.mjs (pnpm schema). Do not edit.",
+  "title": "determask configuration",
+  "description": "Engine configuration. Unknown keys, at any level, refuse to load (D20/F13).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "configVersion"
+  ],
+  "properties": {
+    "configVersion": {
+      "const": 1
+    },
+    "name": {
+      "description": "No default: the engine has no name.",
+      "type": "string"
+    },
+    "locales": {
+      "description": "No default: every loaded recognizer runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "primary"
+      ],
+      "properties": {
+        "primary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "also": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      }
+    },
+    "thresholds": {
+      "description": "The minimum score a finding needs to be returned (D7). Known values score 1 and always pass.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5
+        },
+        "perEntity": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "default": {}
+        }
+      },
+      "default": {}
+    },
+    "onError": {
+      "description": "What to do when masking cannot be completed safely (D14).",
+      "const": "withhold",
+      "default": "withhold"
+    }
+  },
+  "$defs": {
+    "MaskJsonOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "locale": {
+          "description": "No default: the configuration's locales.primary, if any.",
+          "type": "string"
+        },
+        "knownValues": {
+          "description": "No default: no known values are matched.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          }
+        },
+        "documentId": {
+          "description": "No default: recognizers are given no document id.",
+          "type": "string"
+        },
+        "keys": {
+          "description": "Mask object keys as well as values.",
+          "type": "boolean",
+          "default": true
+        },
+        "numbers": {
+          "description": "`\"mask\"`: a number is analysed as text, and one that holds a finding is replaced by its placeholder, as a string. `\"keep\"` leaves numbers alone.",
+          "enum": [
+            "mask",
+            "keep"
+          ],
+          "default": "mask"
+        },
+        "maxDepth": {
+          "description": "How many arrays and objects may nest; deeper input is withheld.",
+          "type": "number",
+          "default": 256
+        }
+      }
+    },
+    "RestoreJsonOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strict": {
+          "description": "Strict: a placeholder-shaped token not in the map throws.",
+          "type": "boolean",
+          "default": true
+        },
+        "maxDepth": {
+          "type": "number",
+          "default": 256
+        }
+      }
+    },
+    "RestoreOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strict": {
+          "description": "strict: any placeholder-shaped token not in the map throws.",
+          "type": "boolean",
+          "default": true
+        },
+        "format": {
+          "description": "What the text being restored IS, so each value is escaped for it: `\"text\"` inserts values as they are; `\"html\"` escapes `& < > \" '` — a translated HTML document must not gain markup from a restored name; `\"json\"` escapes for the inside of a JSON string.",
+          "enum": [
+            "text",
+            "html",
+            "json"
+          ],
+          "default": "text"
+        }
+      }
+    },
+    "AnonymizeOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "description": "Consistency scope for placeholder numbering. Only \"document\" so far.",
+          "const": "document",
+          "default": "document"
+        }
+      }
+    },
+    "PatternRecognizerSpec": {
+      "type": "object",
+      "properties": {
+        "contextBoost": {
+          "description": "How much a context word adds to the score.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.35
+        },
+        "window": {
+          "description": "How far around the value to look for context, in folded code units.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 40
+        }
+      }
+    }
+  }
+}

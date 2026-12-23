@@ -1,6 +1,8 @@
 /**
  * Document-wide propagation of detected values (D11). The engine calls
- * `propagate` on the findings that passed their thresholds.
+ * `propagate` on the findings that passed their thresholds; `maskJson` calls
+ * it once more, on all its strings joined, so a value crosses from one
+ * string to another.
  */
 import { foldValue } from "./fold.js";
 import { findValues } from "./knownValues.js";

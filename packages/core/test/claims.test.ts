@@ -8,6 +8,7 @@
  * and what it only intends to. Promote a todo to a test in the same PR that
  * builds the feature; never delete one silently.
  */
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,6 +30,8 @@ import { createStreamRestorer } from "../src/index.js";
 import { keywordPrefilter } from "../src/ahoCorasick.js";
 import { compileValues } from "../src/knownValues.js";
 import type { Rule } from "../src/rules.js";
+import * as core from "../src/index.js";
+import * as json from "../src/json.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const config = { configVersion: 1 } as const;
@@ -178,7 +181,13 @@ describe("ARCHITECTURE — decisions", () => {
     expect(ci).toContain("bun scripts/smoke.mjs");
     expect(ci).toContain("deno run --allow-read scripts/smoke.mjs");
   });
-  it.todo("D1 identical output in browsers (M1)");
+  it("D1 identical output on Node, Bun and in a headless browser, over the core fixtures", { timeout: 120_000 }, () => {
+    // Runs the built core, so it needs `pnpm build` first. runtimes.test.ts proves the gate can fail.
+    const gate = spawnSync("node", [join(ROOT, "scripts/runtime-parity.mjs")], { encoding: "utf8" });
+    expect(gate.status, gate.stderr).toBe(0);
+    expect(gate.stdout).toContain("identical on node, bun, chromium");
+    expect(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")).toContain("pnpm parity");
+  });
 
   it("D2 the analyzer/anonymizer split: analyze returns spans, anonymize takes any spans", () => {
     const engine = createEngine(config);
@@ -325,6 +334,8 @@ describe("ARCHITECTURE — decisions", () => {
     const text = "CMND 012345678; later: 012345678";
     const engine = createEngine(config, { recognizers: [labelled] });
     expect(engine.anonymize(text, engine.analyze(text).findings).text).toBe("CMND ⟦LABELLED_ID_1⟧; later: ⟦LABELLED_ID_1⟧");
+    // maskJson: the document is the whole value, every string of it.
+    expect(maskJson(engine, ["later: 012345678", "CMND 012345678"]).value).toEqual(["later: ⟦LABELLED_ID_1⟧", "CMND ⟦LABELLED_ID_1⟧"]);
   });
 
   it.todo("D12 protected layer per domain pack: clinical, logs, support (M2, M8)");
@@ -381,7 +392,19 @@ describe("ARCHITECTURE — decisions", () => {
     expect(() => code({ examples: { match: [], noMatch: [] } })).toThrow(ConfigError);
     expect(checkExamples(code())).toEqual([]);
   });
-  it.todo("D20 a published JSON Schema states every default (M1)");
+  it("D20 a published JSON Schema states every default", async () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "packages/core/package.json"), "utf8")) as Record<string, unknown>;
+    expect(pkg["files"]).toContain("determask.schema.json");
+    expect(pkg["exports"]).toHaveProperty(["./determask.schema.json"], "./determask.schema.json");
+
+    // Generated again from the code under test: a default, key or type changed
+    // in the code but not in the published file fails here (`pnpm schema`).
+    const generator = new URL("../../../scripts/schema.mjs", import.meta.url).href;
+    const { buildSchema } = (await import(generator)) as { buildSchema: (code: object) => unknown };
+    const published: unknown = JSON.parse(readFileSync(join(ROOT, "packages/core/determask.schema.json"), "utf8"));
+    expect(published).toEqual(buildSchema({ ...core, ...json }));
+    expect(published).toHaveProperty("properties.thresholds.properties.default.default", core.DEFAULT_THRESHOLD);
+  });
 
   it("D21 licence, notice, third-party notices, DCO and security policy are in the repository", () => {
     for (const f of ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "CONTRIBUTING.md", "SECURITY.md"]) {

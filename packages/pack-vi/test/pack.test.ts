@@ -12,7 +12,7 @@ describe("@platno/determask-pack-vi — pack contract", () => {
     expect(viPack.locales).toEqual(["vi-VN"]);
   });
 
-  it("ships the six documented recognizers", () => {
+  it("ships the seven documented recognizers", () => {
     expect(viPack.recognizers.map((r) => r.id)).toEqual([
       "vi.personal-id",
       "vi.legacy-id-card",
@@ -20,6 +20,7 @@ describe("@platno/determask-pack-vi — pack contract", () => {
       "vi.health-insurance-card",
       "vi.social-insurance-number",
       "vi.phone",
+      "vi.date-of-birth",
     ]);
   });
 
@@ -145,5 +146,61 @@ describe("isMst — mod-11, weights 31 29 23 19 17 13 7 5 3", () => {
 describe("numbers grouped with en or em dashes", () => {
   it("finds a phone typed with en dashes", () => {
     expect(found("SĐT 0912–345–678")).toEqual(["PHONE_NUMBER:0912–345–678"]);
+  });
+});
+
+describe("a CCCD that fails its structure check", () => {
+  // province code 003 is not listed; century digit 4
+  const failing = ["003099012345", "001499012345", "003 099 012 345"];
+
+  it("is masked after its label, marked unverified", () => {
+    for (const c of failing) {
+      const text = `CCCD: ${c}`;
+      const { findings } = engine.analyze(text);
+      expect(engine.anonymize(text, findings).text, text).toBe("CCCD: ⟦VN_PERSONAL_ID_1⟧");
+      expect(findings[0]!.attrs, text).toEqual({ checksum: "unverified" });
+    }
+  });
+
+  it("is left alone without a label, or after an order word", () => {
+    for (const c of failing) expect(found(c), c).toEqual([]);
+    expect(found("Mã đơn hàng 003099012345")).toEqual([]);
+  });
+
+  it("does not mark a valid CCCD, which needs no label", () => {
+    const [finding] = engine.analyze("001099012345").findings;
+    expect(finding!.entity).toBe("VN_PERSONAL_ID");
+    expect(finding!.attrs).toBeUndefined();
+  });
+});
+
+describe("phones with a bracketed country or area code", () => {
+  const whole = (text: string) => expect(found(`SĐT ${text}.`), text).toEqual([`PHONE_NUMBER:${text}`]);
+
+  it("masks the whole written form, brackets and (0) included", () => {
+    for (const p of [
+      "(028) 3812 4477", "(+84) 912 345 678", "(+84)912345678", "+84 (0)912 345 678",
+      "(0084) 912 345 678", "(+84) (0)912 345 678", "+84 (28) 3812 4477", "+84 (028) 3812 4477",
+      "(+84 28) 3812 4477", "(+84) (28) 3812 4477", "+84 (0) 28 3812 4477",
+      "(0236) 382 2000", "+84 (236) 382 2000", // three-digit area codes take seven digits
+      "(091) 234 5678", "(+84) 1223456789",
+    ]) {
+      whole(p);
+    }
+  });
+
+  it("masks a bracketed landline or mobile without a phone word", () => {
+    for (const p of ["(028) 3812 4477", "(+84) 912 345 678"]) {
+      expect(found(`gặp ${p} nhé`), p).toEqual([`PHONE_NUMBER:${p}`]);
+    }
+  });
+
+  it("keeps anti-context, context and length rules", () => {
+    for (const s of [
+      "Invoice (028) 3812 4477", "MST (+84) 912 345 678", "(+84) 1223456789", "(028) 3812 447",
+      "(028) 3812 44770", "(0236) 382 20000", "(012) 345 6789",
+    ]) {
+      expect(found(s), s).toEqual([]);
+    }
   });
 });

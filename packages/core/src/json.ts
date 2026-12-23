@@ -14,11 +14,17 @@
  * analyses are unioned, so `{ "invoice": "call me 0912345678" }` cannot
  * turn "invoice" into anti-context and leak the phone.
  *
+ * A value vouched for in one string is then masked in all of them (D11):
+ * `{ "cmnd": "012345678", "note": "012345678" }` masks both. A match never
+ * crosses from one string into the next.
+ *
  * Fails closed (D14): anything that is not plain JSON — a cycle, a Date, a
  * Map, a class instance, a function, a bigint — or nesting deeper than
  * `maxDepth` is withheld rather than guessed at.
  */
 import { WithheldError } from "./errors.js";
+import { foldText } from "./fold.js";
+import { propagate } from "./propagate.js";
 import type { AnalyzeOptions, Engine, Span } from "./types.js";
 
 export interface MaskJsonOptions extends AnalyzeOptions {
@@ -43,6 +49,10 @@ export interface MaskJsonResult {
 }
 
 export const DEFAULT_MAX_DEPTH = 256;
+
+/** What an omitted option means; determask.schema.json is generated from these. */
+export const MASK_JSON_DEFAULTS = { keys: true, numbers: "mask", maxDepth: DEFAULT_MAX_DEPTH } as const;
+export const RESTORE_JSON_DEFAULTS = { strict: true, maxDepth: DEFAULT_MAX_DEPTH } as const;
 
 /** A masked or restored copy of the input, built from its parts. */
 type Node =
@@ -156,7 +166,12 @@ function separator(slots: readonly Slot[]): string {
 }
 
 export function maskJson(engine: Engine, value: unknown, options: MaskJsonOptions = {}): MaskJsonResult {
-  const { keys = true, numbers = "mask", maxDepth = DEFAULT_MAX_DEPTH, ...analyzeOptions } = options;
+  const {
+    keys = MASK_JSON_DEFAULTS.keys,
+    numbers = MASK_JSON_DEFAULTS.numbers,
+    maxDepth = MASK_JSON_DEFAULTS.maxDepth,
+    ...analyzeOptions
+  } = options;
   const slots: Slot[] = [];
   const tree = walk(value, { keys, numbers: numbers === "mask", maxDepth }, slots);
 
@@ -179,7 +194,12 @@ export function maskJson(engine: Engine, value: unknown, options: MaskJsonOption
     }
     offset += text.length + sep.length;
   }
-  const masked = engine.anonymize(slots.map((s) => s.text).join(sep), findings);
+  const joined = slots.map((s) => s.text).join(sep);
+  // D11 across strings: `analyze` saw one string at a time. `sep` is in no
+  // value, is no letter, digit or number separator, and folds to itself, so
+  // a match cannot span two strings.
+  const copies = propagate({ original: joined, folded: foldText(joined) }, findings);
+  const masked = engine.anonymize(joined, [...findings, ...copies]);
   return { value: build(tree, masked.text.split(sep)), map: masked.map, report: masked.report };
 }
 
@@ -199,8 +219,10 @@ export function restoreJson(
   map: Record<string, string>,
   options: RestoreJsonOptions = {},
 ): unknown {
+  const strict = options.strict ?? RESTORE_JSON_DEFAULTS.strict;
+  const maxDepth = options.maxDepth ?? RESTORE_JSON_DEFAULTS.maxDepth;
   const slots: Slot[] = [];
-  const tree = walk(value, { keys: true, numbers: false, maxDepth: options.maxDepth ?? DEFAULT_MAX_DEPTH }, slots);
-  const texts = slots.map((s) => engine.restore(s.text, map, { strict: options.strict ?? true }));
+  const tree = walk(value, { keys: true, numbers: false, maxDepth }, slots);
+  const texts = slots.map((s) => engine.restore(s.text, map, { strict }));
   return build(tree, texts);
 }
