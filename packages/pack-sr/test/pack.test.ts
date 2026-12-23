@@ -169,6 +169,31 @@ describe("isRsAccount — MOD 97-10 control digits", () => {
   });
 });
 
+describe("a JMBG that fails its check", () => {
+  // wrong check digit, 29 February 1999, day 32
+  const failing = ["0101990710009", "2902999710011", "3201990710000"];
+
+  it("is masked after its label, marked unverified", () => {
+    for (const j of failing) {
+      for (const text of [`JMBG: ${j}`, `ЈМБГ ${j}`]) {
+        const { findings } = engine.analyze(text);
+        expect(engine.anonymize(text, findings).text, text).toMatch(/⟦RS_PERSONAL_ID_1⟧$/);
+        expect(findings[0]!.attrs, text).toEqual({ checksum: "unverified" });
+      }
+    }
+  });
+
+  it("is left alone without a label", () => {
+    for (const j of failing) expect(found(j), j).toEqual([]);
+  });
+
+  it("does not mark a valid JMBG, which needs no label", () => {
+    const [finding] = engine.analyze("0101990710008").findings;
+    expect(finding!.entity).toBe("RS_PERSONAL_ID");
+    expect(finding!.attrs).toBeUndefined();
+  });
+});
+
 describe("phones with a bracketed country or area code", () => {
   it("masks the whole written form, brackets and (0) included", () => {
     for (const p of [

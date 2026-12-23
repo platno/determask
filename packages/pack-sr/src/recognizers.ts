@@ -11,19 +11,26 @@ import { isJmbg, isPib, isRsAccount } from "./validators.js";
 
 const SR = ["sr-RS", "sr-Latn-RS", "sr-Cyrl-RS"];
 
-/** RS_PERSONAL_ID — the 13-digit JMBG: a real date of birth plus a check digit. Masked without context. */
+/**
+ * RS_PERSONAL_ID — the 13-digit JMBG: a real date of birth plus a check
+ * digit. Masked without context. One that fails the check is scored 0.2, so
+ * only its label masks it (fail closed).
+ */
 export const jmbg = patternRecognizer({
   id: "sr.jmbg",
   entity: "RS_PERSONAL_ID",
   locales: SR,
   patterns: [{ name: "thirteen-digits", regex: "(?<!\\d)\\d{13}(?!\\d)", score: 0.9 }],
-  validate: (folded) => isJmbg(folded),
+  validate: (folded) =>
+    isJmbg(folded) || { score: 0.2, attrs: { checksum: "unverified" }, note: "JMBG date or check digit fails" },
   context: ["jmbg", "јмбг", "matični broj", "матични број", "jedinstveni matični broj", "lični broj", "лични број"],
   examples: {
     match: [
       "JMBG: ⟪0101990710008⟫",
       "Пацијент Петар Петровић, ЈМБГ ⟪1506005805125⟫",
       "⟪2902000710017⟫ (rođen 29.02.2000)",
+      "JMBG: ⟪0101990710009⟫", // wrong check digit, but labelled
+      "ЈМБГ ⟪2902999710011⟫", // no such date, but labelled
     ],
     noMatch: [
       "0101990710009", // wrong check digit
