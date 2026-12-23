@@ -79,9 +79,11 @@ describe("maskJson — one map for a whole value", () => {
 
 describe("maskJson — the property name as context", () => {
   it("reads a value with the name of its property in front", () => {
-    expect(maskJson(engine, { cmnd: "012345678", note: "012345678" }).value).toEqual({
+    // The same value in `note` is masked too; an unlabelled one is not.
+    expect(maskJson(engine, { cmnd: "012345678", note: "012345678", other: "111111111" }).value).toEqual({
       cmnd: "⟦LEGACY_ID_1⟧",
-      note: "012345678",
+      note: "⟦LEGACY_ID_1⟧",
+      other: "111111111",
     });
   });
 
@@ -117,6 +119,70 @@ describe("maskJson — the property name as context", () => {
     };
     const { value } = maskJson(createEngine(config, { recognizers: [greedy] }), { label: "secret" });
     expect(value).toEqual({ label: "⟦LINE_1⟧" });
+  });
+});
+
+describe("maskJson — a labelled value is masked in every string (D11)", () => {
+  const labelled = { content: "CMND 012345678" };
+  const bare = { content: "012345678 is correct?" };
+  const roundTrip = (input: unknown, opts = {}) => {
+    const { value, map } = maskJson(engine, input, opts);
+    expect(restoreJson(engine, value, map)).toEqual(input);
+    return value;
+  };
+
+  it("gives a bare repeat in another string the same placeholder, whichever comes first", () => {
+    const masked = { labelled: { content: "CMND ⟦LEGACY_ID_1⟧" }, bare: { content: "⟦LEGACY_ID_1⟧ is correct?" } };
+    expect(roundTrip({ messages: [labelled, bare] })).toEqual({ messages: [masked.labelled, masked.bare] });
+    expect(roundTrip({ messages: [bare, labelled] })).toEqual({ messages: [masked.bare, masked.labelled] });
+  });
+
+  it("leaves a value nothing labels as it is", () => {
+    expect(roundTrip({ messages: [bare, bare] })).toEqual({ messages: [bare, bare] });
+  });
+
+  it("carries a value labelled only by its property name into another field", () => {
+    expect(roundTrip({ note: "012345678", cmnd: "012345678" })).toEqual({ note: "⟦LEGACY_ID_1⟧", cmnd: "⟦LEGACY_ID_1⟧" });
+  });
+
+  it("finds the repeat in another grouping, in a key and in a number", () => {
+    const { value } = maskJson(engine, { cmnd: "112345678", note: "no. 112 345 678", "112345678": 112345678 });
+    expect(value).toEqual({
+      cmnd: "⟦LEGACY_ID_1⟧",
+      note: "no. ⟦LEGACY_ID_2⟧",
+      "⟦LEGACY_ID_1⟧": "⟦LEGACY_ID_1⟧",
+    });
+  });
+
+  it("never matches across the boundary between two strings", () => {
+    const split = ["012345", "678", "0123", "45678", "012 345 ", " 678"];
+    expect(roundTrip(["CMND 012345678", ...split])).toEqual(["CMND ⟦LEGACY_ID_1⟧", ...split]);
+  });
+
+  it("does not carry a finding that lies wholly in a property name that is not masked", () => {
+    const input = { "CMND 012345678": "visit", note: "012345678" };
+    expect(roundTrip(input, { keys: false })).toEqual(input);
+  });
+
+  it("does not carry a finding only its bare pattern supports, nor one shorter than 3 characters", () => {
+    const literal = (id: string, entity: string, value: string, rule: string): Recognizer => ({
+      id,
+      entities: [entity],
+      locales: ["*"],
+      analyze: ({ original }) => {
+        const start = original.indexOf(`id ${value}`) + 3;
+        return start < 3 ? [] : [{ entity, start, end: start + value.length, score: 0.9, recognizer: id, trace: [{ rule }] }];
+      },
+    });
+    const guarded = createEngine(config, {
+      recognizers: [literal("t.bare", "BARE", "zz777", "pattern:x"), literal("t.unit", "UNIT_ID", "L", "context")],
+    });
+    expect(maskJson(guarded, ["id zz777", "zz777", "id L", "500 kg/L"]).value).toEqual([
+      "id ⟦BARE_1⟧",
+      "zz777",
+      "id ⟦UNIT_ID_1⟧",
+      "500 kg/L",
+    ]);
   });
 });
 

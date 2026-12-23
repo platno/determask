@@ -8,12 +8,14 @@ version may change the API.
 ## [Unreleased]
 
 - `@platno/determask-pack-vi`: `vi.date-of-birth` masks a day-first date beside a birth word ("ngày sinh", "sinh ngày", "DOB" …) as `DATE_OF_BIRTH`; other dates stay as they are.
+- `@platno/determask-pack-sr`, `@platno/determask-pack-vi`: a labelled JMBG or CCCD that fails its check is masked, with `attrs.checksum = "unverified"`; without a label it is left as before.
 - Tests: the seeded property tests have a 30 s timeout, so they do not time out on a loaded machine; their case counts are unchanged.
 - Known values match by code point, through one Aho-Corasick automaton, and
   a match includes the combining marks after its last letter: a decomposed
   "Hoà" no longer leaves its accent in the masked text (D6).
 - `foldText(text, "digits")`: a view for numeric patterns that folds each separator run between two digits to one "-", with offsets back to the original text.
 - `@platno/determask-core`: `config.ruleSets` runs hotword, exclusion and adjustment rules in declared order, clamping the score to [0, 1] after each one.
+- `maskJson` propagates a detected value across every string: one labelled in one field or message is masked, with the same placeholder, where it is repeated bare in another (D11).
 - CI checks that the built core gives byte-identical output on Node, Bun and in a headless browser, over a shared set of fixtures (`pnpm parity`).
 - `@platno/determask-core/determask.schema.json`: a published JSON Schema for
   the configuration, generated from the code, that states every default.

@@ -25,7 +25,8 @@ const NOT_PERSONAL = [
  * serves as the personal tax code, and since 1 August 2025 as the social
  * and health insurance number, so those labels are context words here.
  * Structure-checked (province code + century digit), masked without
- * context; an order or invoice word before it rejects it.
+ * context; one that fails the check is scored 0.2, so only its label masks
+ * it (fail closed). An order or invoice word before it rejects it.
  */
 export const personalId = patternRecognizer({
   id: "vi.personal-id",
@@ -35,7 +36,9 @@ export const personalId = patternRecognizer({
     { name: "contiguous", regex: "(?<!\\d)0\\d{11}(?!\\d)", score: 0.6 },
     { name: "grouped", regex: "(?<!\\d)0\\d{2}([ .])\\d{3}\\1\\d{3}\\1\\d{3}(?!\\d)", score: 0.6 },
   ],
-  validate: (folded) => isCccd(folded.replace(/\D/g, "")),
+  validate: (folded) =>
+    isCccd(folded.replace(/\D/g, "")) ||
+    { score: 0.2, attrs: { checksum: "unverified" }, note: "CCCD province code or century digit unlisted" },
   context: [
     "cccd", "căn cước", "căn cước công dân", "số định danh", "định danh cá nhân", "cmnd/cccd",
     "mã số thuế", "mst", "bhxh", "mã số bhxh", "bhyt",
@@ -47,6 +50,8 @@ export const personalId = patternRecognizer({
       "Số định danh ⟪079 203 012 345⟫",
       "BN Lê Thị Bình, ⟪036186001234⟫, nhập viện",
       "căn cước ⟪０３６１８６００１２３４⟫",
+      "CCCD: ⟪003099012345⟫", // unlisted province code, but labelled
+      "CCCD: ⟪001499012345⟫", // unlisted century digit, but labelled
     ],
     noMatch: [
       "Mã đơn hàng 001099012345", // S-001: a 12-digit order id starting with 0
