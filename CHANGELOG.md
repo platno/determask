@@ -21,6 +21,8 @@ version may change the API.
 - `@platno/determask-core/determask.schema.json`: a published JSON Schema for
   the configuration, generated from the code, that states every default.
 - `@platno/determask-core`: a rule set's `overlap` picks how its entities' overlapping findings resolve: `union` (still the default), `merge-contained`, `trim` or `ordered` (D10).
+- Every built-in pattern is proven free of ReDoS by a static lint and timed
+  at n and 4n on inputs built for it; either failing fails `pnpm check` (R10).
 
 ## [0.1.0-alpha.0] — 2026-11-30
 

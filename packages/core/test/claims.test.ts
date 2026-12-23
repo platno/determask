@@ -135,7 +135,25 @@ describe("README — design paragraph", () => {
     ]);
   });
 
-  it.todo("R10 built-in patterns are ReDoS-safe: static lint plus the n-vs-4n timing gate on real patterns (M1)");
+  it("R10 built-in patterns are ReDoS-safe: static lint plus the n-vs-4n timing gate on real patterns", async () => {
+    // What the gates refuse is in redos.test.ts; here, every pattern we ship passes both.
+    const patterns: string[] = [];
+    for (const pkg of readdirSync(join(ROOT, "packages")).filter((name) => name.startsWith("pack-"))) {
+      const exported = Object.values((await import(join(ROOT, "packages", pkg, "src", "index.ts"))) as object);
+      const recognizers = exported.flatMap((v: { recognizers?: Recognizer[] }) => v?.recognizers ?? []);
+      expect(recognizers.length, pkg).toBeGreaterThan(0);
+      for (const { id, patterns: own = [] } of recognizers) {
+        expect(own.length, id).toBeGreaterThan(0); // a recognizer that hides its patterns escapes the gates
+        patterns.push(...own.map((p) => p.regex));
+      }
+    }
+    for (const gate of ["redos-lint", "redos-timing"]) {
+      const run = spawnSync(process.execPath, [join(ROOT, "scripts", `${gate}.mjs`), ...patterns], { encoding: "utf8" });
+      expect(run.stderr).toBe("");
+      expect(run.stdout).toBe(`${gate}: ${patterns.length} pattern(s) checked, 0 failed\n`);
+      expect(run.status).toBe(0);
+    }
+  }, 120_000);
   it.todo("R11 user-supplied patterns run on a linear-time engine (re2js) (M1)");
 
   it("R12 locale packs plug in and serve only their locales — and a locale none is made for runs them all", () => {

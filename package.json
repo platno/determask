@@ -13,7 +13,7 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck && tsc -p tsconfig.test.json",
     "test": "vitest run --coverage",
-    "lint:redos": "node scripts/redos-lint.mjs",
+    "lint:redos": "node scripts/redos-lint.mjs && node scripts/redos-timing.mjs",
     "lint:scale": "node scripts/scale-lint.mjs",
     "check": "pnpm build && pnpm typecheck && pnpm test && pnpm smoke && pnpm lint:redos && pnpm lint:scale",
     "test:watch": "vitest",
