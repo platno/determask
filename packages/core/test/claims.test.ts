@@ -106,6 +106,13 @@ describe("README — design paragraph", () => {
     });
     expect(findings.map((f) => f.entity)).toEqual(["PERSON", "PHONE_NUMBER"]);
   });
+  it("R9 a format character inside a value does not hide it: such text is read again with them folded to nothing", () => {
+    const text = "BN Ngu\u200byễn, 0912\u00ad345678";
+    const { findings } = createEngine(config).analyze(text, {
+      knownValues: { PERSON: ["Nguyen"], PHONE_NUMBER: ["0912345678"] },
+    });
+    expect(findings.map((f) => text.slice(f.start, f.end))).toEqual(["Ngu\u200byễn", "0912\u00ad345678"]);
+  });
   it("R9 every Unicode decimal digit folds to ASCII, and Cyrillic folds to Latin", () => {
     const { findings } = createEngine(config).analyze("هاتف ٠٩١٢٣٤٥٦٧٨ — Петар Петровић", {
       knownValues: { PHONE_NUMBER: ["0912345678"], PERSON: ["Petar Petrović"] },

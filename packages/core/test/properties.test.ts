@@ -4,6 +4,7 @@
  * code: it only knows which code units some span covered.
  */
 import { describe, expect, it } from "vitest";
+import { joinFormatChars } from "../src/fold.js";
 import {
   createEngine,
   foldText,
@@ -191,6 +192,25 @@ describe("folded views: offsets round-trip (D3, D4)", TIMEOUT, () => {
     });
   }
 
+  it("with format characters joined, folds as if they were not there, at offsets into the original", () => {
+    const rand = prng(0x200b);
+    const format = ["\u200b", "\u00ad", "\u{e0001}"];
+    // No lone surrogate: removing what stands between two would make a new letter.
+    const from = [...letters.filter((l) => l !== "\ud800"), ...format, ...format];
+    for (let k = 0; k < CASES; k++) {
+      const original = pick(rand, from, 1 + Math.floor(rand() * 30));
+      const label = `case ${k}: ${JSON.stringify(original)}`;
+      const joined = joinFormatChars(original);
+      const { text, starts, ends } = foldText(joined);
+      expect(joined.length, label).toBe(original.length);
+      expect(text, label).toBe(foldText(original.replace(/\p{Cf}/gu, "")).text);
+      const at = new Map<number, number>();
+      let edge = 0;
+      for (const cp of original) at.set(edge, (edge += cp.length));
+      expect(starts.every((s, i) => at.get(s) === ends[i]), label).toBe(true);
+    }
+  });
+
   it("a numeric pattern on the digits view finds a phone at its original offsets, however it is grouped", () => {
     const phone = patternRecognizer({
       id: "prop.phone",
@@ -210,6 +230,49 @@ describe("folded views: offsets round-trip (D3, D4)", TIMEOUT, () => {
       expect(spans.map((s) => [s.start, s.end]), `case ${k}: ${JSON.stringify(original)}`).toEqual([
         [before.length, before.length + number.length],
       ]);
+    }
+  });
+});
+
+describe("format characters inside a value (D4, D14)", TIMEOUT, () => {
+  const email = patternRecognizer({
+    id: "prop.email",
+    entity: "EMAIL_ADDRESS",
+    locales: ["*"],
+    patterns: [{ name: "email", regex: "[a-z0-9.]{1,64}@[a-z0-9]{1,63}\\.[a-z]{2,63}", score: 1 }],
+    examples: { match: ["⟪a@example.com⟫"], noMatch: ["a@b"] },
+  });
+  const cccd = patternRecognizer({
+    id: "prop.cccd",
+    entity: "VN_PERSONAL_ID",
+    locales: ["*"],
+    patterns: [{ name: "cccd", regex: "(?<!\\d)0\\d{11}(?!\\d)", score: 1 }],
+    examples: { match: ["⟪001099012345⟫"], noMatch: ["0010"] },
+  });
+  const knownValues = { PERSON: ["Nguyễn"] };
+  const values = [["PERSON", "Nguyễn"], ["EMAIL_ADDRESS", "jane.doe@example.com"], ["VN_PERSONAL_ID", "001099012345"]] as const;
+  const both = createEngine({ configVersion: 1 }, { recognizers: [email, cccd] });
+
+  it("finds the value whole wherever they stand, and keeps every finding of the plain reading", () => {
+    const rand = prng(0xad);
+    for (let k = 0; k < 5_000; k++) {
+      const some = (from: readonly string[], max: number) =>
+        Array.from({ length: Math.floor(rand() * (max + 1)) }, () => from[Math.floor(rand() * from.length)]).join("");
+      const [entity, plain] = values[k % values.length] as (typeof values)[number];
+      const [first, ...rest] = [...plain];
+      const value = [first, ...rest.map((ch) => (rand() < 0.3 ? some(["\u200b", "\u00ad", "\u{e0001}"], 2) : "") + ch)].join("");
+      const noise = [...ALPHABET, "\u00ad", "Nguyễn", "001099012345", "a@b.co"];
+      const text = `${some(noise, 8)}, ${value}, ${some(noise, 8)}`;
+      const start = text.indexOf(`, ${value}, `) + 2;
+      const label = `case ${k}: ${JSON.stringify(text)}`;
+
+      const found = new Set(both.analyze(text, { knownValues }).findings.map((f) => `${f.entity}@${f.start}-${f.end}`));
+      expect(found, label).toContain(`${entity}@${start}-${start + value.length}`);
+      const views = { original: text, folded: foldText(text) };
+      const ctx = { locale: "und" };
+      for (const f of [...matchKnownValues(views, knownValues), ...email.analyze(views, ctx), ...cccd.analyze(views, ctx)]) {
+        expect(found, label).toContain(`${f.entity}@${f.start}-${f.end}`);
+      }
     }
   });
 });

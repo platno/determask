@@ -20,7 +20,7 @@
  *   - strict restore throws on any unknown placeholder.
  */
 import { ConfigError, RestoreError, WithheldError } from "./errors.js";
-import { foldText } from "./fold.js";
+import { foldText, joinFormatChars } from "./fold.js";
 import { matchKnownValues } from "./knownValues.js";
 import { compileOverlap, type OverlapConfig } from "./overlap.js";
 import { propagate } from "./propagate.js";
@@ -278,46 +278,64 @@ export function createEngine(config: EngineConfig & OverlapConfig, options: Engi
     // unknown locale runs every recognizer: "hr-HR" with only pack-sr loaded
     // must still find a JMBG, not silently run the generic recognizers alone.
     const locale = requested !== undefined && recognizers.some((r) => madeFor(r, requested)) ? requested : undefined;
-    const views: TextViews = { original: text, folded: foldText(text) };
-    const known: Span[] = [];
-    const detected: Span[] = [];
-
-    if (analyzeOptions.knownValues !== undefined) {
-      for (const entity of Object.keys(analyzeOptions.knownValues)) {
-        assertEntityId(entity, "knownValues", WithheldError);
-      }
-      known.push(...matchKnownValues(views, analyzeOptions.knownValues));
-    }
-
+    const { knownValues } = analyzeOptions;
+    for (const entity of Object.keys(knownValues ?? {})) assertEntityId(entity, "knownValues", WithheldError);
     const ctx: AnalyzeContext = {
       locale: requested ?? "und",
-      ...(analyzeOptions.knownValues !== undefined ? { knownValues: analyzeOptions.knownValues } : {}),
+      ...(knownValues !== undefined ? { knownValues } : {}),
       ...(analyzeOptions.documentId !== undefined ? { documentId: analyzeOptions.documentId } : {}),
     };
-    for (const r of recognizers) {
-      if (!servesLocale(r, locale)) continue;
-      let spans: Span[];
-      try {
-        spans = r.analyze(views, ctx);
-      } catch {
-        // D14 + D17: fail closed, and never forward the recognizer's own
-        // message — it may quote the text being masked.
-        throw new WithheldError(`recognizer ${r.id} failed; withholding`);
-      }
-      for (const span of spans) {
-        if (!isValidSpan(span, text.length)) {
-          throw new WithheldError(`recognizer ${r.id} returned an invalid span; withholding`);
+
+    /** What one reading of the text finds, at or above the thresholds. */
+    const read = (views: TextViews): Span[] => {
+      const detected: Span[] = [];
+      for (const r of recognizers) {
+        if (!servesLocale(r, locale)) continue;
+        let spans: Span[];
+        try {
+          spans = r.analyze(views, ctx);
+        } catch {
+          // D14 + D17: fail closed, and never forward the recognizer's own
+          // message — it may quote the text being masked.
+          throw new WithheldError(`recognizer ${r.id} failed; withholding`);
         }
-        assertEntityId(span.entity, `recognizer ${r.id}`, WithheldError);
+        for (const span of spans) {
+          if (!isValidSpan(span, text.length)) {
+            throw new WithheldError(`recognizer ${r.id} returned an invalid span; withholding`);
+          }
+          assertEntityId(span.entity, `recognizer ${r.id}`, WithheldError);
+        }
+        detected.push(...spans);
       }
-      detected.push(...spans);
+      // D7: rules run on the best-supported duplicate — clamping can tie two
+      // scores — and never on known values, which no rule may unmask.
+      const known = knownValues !== undefined ? matchKnownValues(views, knownValues) : [];
+      const findings = [...known, ...applyRuleSets(dedupeSameType(detected), views)];
+      return dedupeSameType(findings).filter((f) => f.score >= threshold(f.entity));
+    };
+
+    const views: TextViews = { original: text, folded: foldText(text) };
+    const kept = read(views);
+    const found = [...kept, ...propagate(views, kept)];
+
+    // D4: a format character (zero-width space, soft hyphen) separates two
+    // words or sits inside one value, and nothing in the text says which. So
+    // text that holds one is read a second time with it folded to nothing.
+    // The second reading only adds findings: it cannot unmask anything.
+    const joined = joinFormatChars(text);
+    if (joined !== text) {
+      const joinedViews: TextViews = { original: joined, folded: foldText(joined) };
+      const more = read(joinedViews);
+      for (const span of [...more, ...propagate(joinedViews, [...kept, ...more])]) {
+        // A match takes in what folds to nothing after it. Leave out the format
+        // characters there, so both readings report a value over one range.
+        let end = span.end;
+        while (end > span.start && joined[end - 1] !== text[end - 1]) end--;
+        found.push(end > span.start ? { ...span, end } : span);
+      }
     }
 
-    // D7: rules run on the best-supported duplicate — clamping can tie two
-    // scores — and never on known values, which no rule may unmask.
-    const findings = [...known, ...applyRuleSets(dedupeSameType(detected), views)];
-    const kept = dedupeSameType(findings).filter((f) => f.score >= threshold(f.entity));
-    const all = dedupeSameType([...kept, ...propagate(views, kept)]);
+    const all = dedupeSameType(found);
     all.sort((a, b) => a.start - b.start || a.end - b.end);
     return { findings: all };
   }

@@ -4,7 +4,8 @@
  *
  * Per code point of the ORIGINAL string:
  *   - Unicode format characters (Cf: zero-width chars, soft hyphen,
- *     LRM/RLM, BOM) become a space, so they cannot dodge detection;
+ *     LRM/RLM, BOM) become a space, which is right between two words; for
+ *     one inside a value, the engine also reads `joinFormatChars(text)`;
  *   - lower-case, then NFKD (folds full-width forms), then combining
  *     marks are stripped;
  *   - đ/Đ are special-cased to "d" (no canonical decomposition), and so
@@ -163,6 +164,20 @@ export function foldText(original: string, view: "text" | "digits" = "text"): Fo
 
   const folded = { text: out, starts, ends };
   return view === "digits" ? foldSeparators(folded) : folded;
+}
+
+const FORMAT_CHARS = /\p{Cf}/gu;
+/** U+034F COMBINING GRAPHEME JOINER: one unit, invisible, and a mark, so it folds to nothing. */
+const JOINER = "\u034f";
+
+/**
+ * `original` with every format character replaced, unit for unit, by a mark
+ * that folds to nothing: "Ngu\u200byen" folds to "nguyen" instead of "ngu
+ * yen". The length does not change, so offsets into the result are offsets
+ * into `original`. Text without format characters is returned as it is.
+ */
+export function joinFormatChars(original: string): string {
+  return original.replace(FORMAT_CHARS, (c) => JOINER.repeat(c.length));
 }
 
 /** Fold a known value for matching: same folding, trimmed. */

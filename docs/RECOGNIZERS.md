@@ -73,6 +73,20 @@ high score and is masked anywhere (F1, F2).
   Write patterns in lower case with ASCII digits; full-width digits, Unicode
   case and zero-width tricks are handled for you. Offsets in the findings are
   always into the original text.
+- **Text with a format character is read twice.** A zero-width space or a
+  soft hyphen may separate two words (Thai and Khmer put U+200B there) or
+  sit inside one value, and the text does not say which. So the engine runs
+  known values, recognizers and rules once with each one as a space, and once
+  with each one folded to nothing: `An[U+200B]Hoa` is found as "An Hoa", and
+  `Ngu[U+200B]yen` as "Nguyen", the hidden character inside the span. The
+  findings of both are joined, and exact duplicates removed, so a fragment
+  the first reading found can stand beside the whole value; `anonymize`
+  merges them. The second reading only adds findings. In it,
+  `views.original` (and a validator's `original`) has the same length, but
+  holds U+034F, a mark that folds to nothing, in place of each format
+  character. All of them are read one way at a time: a value that needs both
+  (`Ngu[U+00AD]yen[U+200B]An` for "Nguyen An") is not found whole. Text
+  without format characters is read once.
 - **Word boundaries are Unicode-aware** and checked by the engine, not by the
   pattern — never use `\b` or `\w` (they are ASCII-only). The rule is per
   edge: a letter edge is glued by an adjacent letter, mark or underscore; a
