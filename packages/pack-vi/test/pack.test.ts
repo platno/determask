@@ -147,3 +147,28 @@ describe("numbers grouped with en or em dashes", () => {
     expect(found("SĐT 0912–345–678")).toEqual(["PHONE_NUMBER:0912–345–678"]);
   });
 });
+
+describe("a CCCD that fails its structure check", () => {
+  // province code 003 is not listed; century digit 4
+  const failing = ["003099012345", "001499012345", "003 099 012 345"];
+
+  it("is masked after its label, marked unverified", () => {
+    for (const c of failing) {
+      const text = `CCCD: ${c}`;
+      const { findings } = engine.analyze(text);
+      expect(engine.anonymize(text, findings).text, text).toBe("CCCD: ⟦VN_PERSONAL_ID_1⟧");
+      expect(findings[0]!.attrs, text).toEqual({ checksum: "unverified" });
+    }
+  });
+
+  it("is left alone without a label, or after an order word", () => {
+    for (const c of failing) expect(found(c), c).toEqual([]);
+    expect(found("Mã đơn hàng 003099012345")).toEqual([]);
+  });
+
+  it("does not mark a valid CCCD, which needs no label", () => {
+    const [finding] = engine.analyze("001099012345").findings;
+    expect(finding!.entity).toBe("VN_PERSONAL_ID");
+    expect(finding!.attrs).toBeUndefined();
+  });
+});

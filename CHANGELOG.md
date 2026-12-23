@@ -7,6 +7,7 @@ version may change the API.
 
 ## [Unreleased]
 
+- `@platno/determask-pack-sr`, `@platno/determask-pack-vi`: a labelled JMBG or CCCD that fails its check is masked, with `attrs.checksum = "unverified"`; without a label it is left as before.
 - Tests: the seeded property tests have a 30 s timeout, so they do not time out on a loaded machine; their case counts are unchanged.
 - Known values match by code point, through one Aho-Corasick automaton, and
   a match includes the combining marks after its last letter: a decomposed
