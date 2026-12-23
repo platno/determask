@@ -15,7 +15,7 @@ const engine = createEngine({ configVersion: 1, locales: { primary: "vi-VN" } },
 
 | Entity | Recognizer | How | Masked without context? |
 |---|---|---|---|
-| `VN_PERSONAL_ID` | `vi.personal-id` | 12-digit CCCD / số định danh cá nhân, contiguous or grouped 3-3-3-3; province code + century digit | yes (0.6) |
+| `VN_PERSONAL_ID` | `vi.personal-id` | 12-digit CCCD / số định danh cá nhân, contiguous or grouped 3-3-3-3; province code + century digit | yes (0.6); one that fails the structure check needs "CCCD", "căn cước", … |
 | `VN_LEGACY_ID_CARD` | `vi.legacy-id-card` | 9-digit CMND | no — needs "CMND", "chứng minh", … |
 | `VN_TAX_CODE` | `vi.tax-code` | 10-digit MST, optional `-` + 3-digit branch; mod-11 check digit | no — needs "MST", "mã số thuế", … |
 | `VN_HEALTH_INSURANCE_CARD` | `vi.health-insurance-card` | 15-character BHYT code: 2 letters, benefit level 1–5, province, 10 digits | yes (0.6) |
@@ -43,6 +43,10 @@ Phones carry `attrs.country = "VN"`.
 
 ## Behaviour worth knowing
 
+- **The structure check refuses only without a label.** A 12-digit number
+  with an unlisted province code or century digit is refused without a label.
+  After "CCCD", "số định danh", … it is masked, and the finding carries
+  `attrs.checksum = "unverified"`, so a mistyped ID does not stay in clear.
 - **The 2025 consolidation.** Since 1 July 2025 the 12-digit personal ID is
   also the personal tax code, and since 1 August 2025 the social and health
   insurance number. So "MST", "BHXH" and "BHYT" are context words for
