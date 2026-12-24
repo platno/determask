@@ -23,6 +23,7 @@ version may change the API.
 - `@platno/determask-core`: a rule set's `overlap` picks how its entities' overlapping findings resolve: `union` (still the default), `merge-contained`, `trim` or `ordered` (D10).
 - Every built-in pattern is proven free of ReDoS by a static lint and timed
   at n and 4n on inputs built for it; either failing fails `pnpm check` (R10).
+- `@platno/determask-core`: a format character (zero-width space, soft hyphen …) inside a name, an email address or a number no longer hides it: such text is read a second time with those characters folded to nothing.
 
 ## [0.1.0-alpha.0] — 2026-11-30
 

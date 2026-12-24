@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   ConfigError,
   createEngine,
+  foldText,
   patternRecognizer,
   RestoreError,
   WithheldError,
   type AnalyzeOptions,
   type EngineConfig,
+  type Recognizer,
   type Span,
 } from "../src/index.js";
 import type { Rule } from "../src/rules.js";
@@ -217,6 +219,113 @@ describe("analyze", () => {
   it("withholds a knownValues entity id that is not SCREAMING_SNAKE", () => {
     const engine = createEngine(config);
     expect(() => engine.analyze("Hoa", { knownValues: { person: ["Hoa"] } })).toThrow(WithheldError);
+  });
+});
+
+describe("analyze — a format character inside a value does not hide it (D4)", () => {
+  const recognizer = (id: string, entity: string, regex: string, match: string, extra = {}) =>
+    patternRecognizer({
+      id,
+      entity,
+      locales: ["*"],
+      patterns: [{ name: id, regex, score: 0.6 }],
+      examples: { match: [match], noMatch: ["none"] },
+      ...extra,
+    });
+  const email = recognizer("t.email", "EMAIL_ADDRESS", "[a-z0-9.]+@[a-z0-9]+\\.[a-z]{2,63}", "⟪a@example.com⟫");
+  const cccd = recognizer("t.cccd", "VN_PERSONAL_ID", "(?<!\\d)0\\d{11}(?!\\d)", "⟪001099012345⟫");
+  const passport = recognizer("t.passport", "PASSPORT", "[a-z]\\d{7}(?!\\d)", "passport ⟪B1234567⟫", {
+    patterns: [{ name: "t.passport", regex: "[a-z]\\d{7}(?!\\d)", score: 0.3 }],
+    context: ["passport"],
+  });
+  const recognizers = [email, cccd, passport];
+  const engine = createEngine(config, { recognizers });
+  const knownValues = { PERSON: ["Nguyễn", "An Hoa", "Lê"] };
+  const mask = (text: string, e = engine) => e.anonymize(text, e.analyze(text, { knownValues }).findings);
+
+  // U+E0001 is a format character of two UTF-16 units.
+  for (const [name, hidden] of [["U+200B", "\u200b"], ["U+00AD", "\u00ad"], ["U+E0001", "\u{e0001}"]] as const) {
+    for (const [entity, value] of [
+      ["PERSON", `Ngu${hidden}yễn`],
+      ["EMAIL_ADDRESS", `jane.d${hidden}oe@example.com`],
+      ["EMAIL_ADDRESS", `jane.doe@exam${hidden}${hidden}ple.com`],
+      ["VN_PERSONAL_ID", `001099${hidden}012345`],
+      ["VN_PERSONAL_ID", [..."001099012345"].join(hidden)],
+    ] as const) {
+      it(`finds ${JSON.stringify(value)} whole, with ${name} inside the span`, () => {
+        const text = `😀 BN ${value}, tái khám`;
+        const start = text.indexOf(value);
+        const { findings } = engine.analyze(text, { knownValues });
+        expect(findings).toContainEqual(expect.objectContaining({ entity, start, end: start + value.length }));
+        expect(mask(text)).toMatchObject({ text: `😀 BN ⟦${entity}_1⟧, tái khám`, map: { [`⟦${entity}_1⟧`]: value } });
+      });
+    }
+  }
+
+  it("still reads one between words as a space, as Thai and Khmer write it", () => {
+    const { findings } = engine.analyze("BN An\u200bHoa.", { knownValues });
+    expect(findings.map((f) => [f.entity, f.start, f.end])).toEqual([["PERSON", 3, 9]]);
+  });
+
+  it("reports a value both readings find once, without the format characters beside it", () => {
+    const text = "\u200bLê\u00ad\u{e0001} Lê, \u200b001099012345\u200b";
+    const { findings } = engine.analyze(text, { knownValues });
+    expect(findings.map((f) => text.slice(f.start, f.end))).toEqual(["Lê", "Lê", "001099012345"]);
+  });
+
+  it("carries a detected value to its other mentions, whichever of them is split (D11)", () => {
+    expect(mask("passport B123\u00ad4567; B1234567").text).toBe("passport ⟦PASSPORT_1⟧; ⟦PASSPORT_2⟧");
+    expect(mask("passport B1234567; B123\u00ad4567\u00ad").text).toBe("passport ⟦PASSPORT_1⟧; ⟦PASSPORT_2⟧\u00ad");
+    // The label is only read with its U+200B as a space, the second mention only without its U+00AD.
+    expect(mask("my\u200bpassport B1234567; B123\u00ad4567").text).toBe("my\u200bpassport ⟦PASSPORT_1⟧; ⟦PASSPORT_2⟧");
+  });
+
+  it("applies the rule sets to both readings (D7)", () => {
+    const rules: Rule[] = [{ type: "exclusion", values: ["001099012345"] }];
+    const excluding = createEngine({ ...config, ruleSets: [{ entities: ["VN_PERSONAL_ID"], rules }] }, { recognizers });
+    expect(mask("001099\u00ad012345 001099\u00ad012346", excluding).text).toBe("001099\u00ad012345 ⟦VN_PERSONAL_ID_1⟧");
+  });
+
+  it("reaches a recognizer that folds the original itself, at the same length", () => {
+    const seen: string[] = [];
+    const own: Recognizer = {
+      ...cccd,
+      analyze: ({ original }, ctx) => {
+        seen.push(original);
+        return cccd.analyze({ original, folded: foldText(original, "digits") }, ctx);
+      },
+    };
+    const text = "001099\u{e0001}012345";
+    const { findings } = createEngine(config, { recognizers: [own] }).analyze(text);
+    expect(findings.map((f) => [f.start, f.end])).toEqual([[0, text.length]]);
+    expect(seen.map((s) => s.length)).toEqual([text.length, text.length]);
+    expect(seen[0]).toBe(text);
+  });
+
+  it("keeps a finding that is nothing but format characters", () => {
+    const own: Recognizer = { ...cccd, analyze: () => [span("VN_PERSONAL_ID", 1, 3)] };
+    const { findings } = createEngine(config, { recognizers: [own] }).analyze("a\u200b\u00adb");
+    expect(findings.map((f) => [f.start, f.end])).toEqual([[1, 3]]);
+  });
+
+  it("reads text without one only once", () => {
+    let runs = 0;
+    const counting: Recognizer = { ...cccd, analyze: () => (runs++, []) };
+    createEngine(config, { recognizers: [counting] }).analyze("BN An Hoà\u0300, 001099012345");
+    expect(runs).toBe(1);
+  });
+
+  it("withholds when a recognizer fails on the second reading only (D14)", () => {
+    let runs = 0;
+    const failing: Recognizer = {
+      ...cccd,
+      analyze: () => {
+        if (runs++ > 0) throw new Error("001099012345");
+        return [];
+      },
+    };
+    const run = () => createEngine(config, { recognizers: [failing] }).analyze("a\u00adb");
+    expect(run).toThrow(new WithheldError("recognizer t.cccd failed; withholding"));
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { joinFormatChars } from "../src/fold.js";
 import { foldText, foldValue, hasWordBoundaries } from "../src/index.js";
 
 /** Every folded unit maps back to a real slice of the original. */
@@ -115,7 +116,7 @@ describe("foldText — the matching view (D4)", () => {
     expect(foldText("İstanbul").text).toBe("istanbul");
   });
 
-  it("turns Unicode format characters into a space so they cannot split a value", () => {
+  it("turns a Unicode format character into a space, which separates two words and splits a value", () => {
     for (const fc of ["​", "‌", "‍", "­", "‎", "‏", "﻿", "⁠"]) {
       expect(foldText(`An${fc}Hoa`).text).toBe("an hoa");
     }
@@ -184,6 +185,22 @@ describe('foldText "digits" — the view for numeric patterns (D4)', () => {
 
   it("does not change the default view", () => {
     expect(foldText("0912. 345").text).toBe("0912. 345");
+  });
+});
+
+describe("joinFormatChars — the reading where format characters fold to nothing (D4)", () => {
+  it("joins what they split, each unit mapping back to the original text", () => {
+    const original = "Ngu\u200byễn\u00ad \u{e0001}An";
+    const joined = joinFormatChars(original);
+    expect(joined).toHaveLength(original.length);
+    const { text, starts, ends } = foldText(joined);
+    expect(text).toBe("nguyen an");
+    expect(starts).toEqual([0, 1, 2, 4, 5, 6, 8, 11, 12]);
+    expect(ends).toEqual([1, 2, 3, 5, 6, 7, 9, 12, 13]);
+  });
+
+  it("returns text without format characters as it is", () => {
+    expect(joinFormatChars("Hoa\u0300 😀 \ud800")).toBe("Hoa\u0300 😀 \ud800");
   });
 });
 
