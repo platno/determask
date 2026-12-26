@@ -269,6 +269,8 @@ describe("maskJson — fails closed on anything that is not plain JSON (D14)", (
 
   it("withholds placeholder-shaped text anywhere in the value", () => {
     expect(withheld({ note: "⟦PERSON_1⟧" })).toThrow(WithheldError);
+    expect(withheld({ note: "\\u27e6PERSON_1\\u27e7" })).toThrow(WithheldError); // its brackets as JSON escapes
+    expect(withheld({ "\\u27e6PERSON_1\\u27e7": "note" })).toThrow(WithheldError);
   });
 
   it("joins fields with a character none of them uses, or withholds", () => {

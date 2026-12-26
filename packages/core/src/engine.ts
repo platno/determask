@@ -12,8 +12,9 @@
  *   - entity ids must be SCREAMING_SNAKE, so every placeholder is one
  *     restore recognises — a lowercase id would yield a token strict
  *     restore silently skips;
- *   - input that already contains placeholder-shaped tokens is withheld
- *     (literal escaping lands in M3);
+ *   - input that already contains placeholder-shaped tokens, their brackets
+ *     literal or written as JSON escapes, is withheld (literal escaping
+ *     lands in M3);
  *   - a recognizer that throws, or returns an out-of-range span, withholds
  *     the text — its error message is never propagated, because it may
  *     quote the input;
@@ -41,7 +42,18 @@ import type {
 } from "./types.js";
 
 /** Placeholder shape: ⟦TYPE_n⟧. Opaque brackets survive MT tokenizers. */
-const PLACEHOLDER = /⟦[A-Z][A-Z0-9_]*_\d+⟧/gu;
+const PLACEHOLDER = /⟦([A-Z][A-Z0-9_]*_\d+)⟧/gu;
+
+/**
+ * The same in JSON text, where a writer that keeps to ASCII spells the
+ * brackets `\u27e6` and `\u27e7`. The first alternative steps over an escaped
+ * backslash, so the `\\u27e6` that stands for a backslash and "u27e6" is not
+ * read as a bracket.
+ */
+const JSON_PLACEHOLDER = /\\\\|(?:⟦|\\u27[eE]6)([A-Z][A-Z0-9_]*_\d+)(?:⟧|\\u27[eE]7)/gu;
+
+/** Either spelling, however many backslashes an escape has: what `anonymize` refuses. */
+const PLANTED = /(?:⟦|\\u27[eE]6)[A-Z][A-Z0-9_]*_\d+(?:⟧|\\+u27[eE]7)/u;
 
 /** Entity ids (catalogue convention): SCREAMING_SNAKE. */
 const ENTITY_ID = /^[A-Z][A-Z0-9_]*$/;
@@ -345,8 +357,7 @@ export function createEngine(config: EngineConfig & OverlapConfig, options: Engi
     findings: readonly Span[],
     _options: AnonymizeOptions = {},
   ): AnonymizeResult {
-    PLACEHOLDER.lastIndex = 0;
-    if (PLACEHOLDER.test(text)) {
+    if (PLANTED.test(text)) {
       throw new WithheldError(
         "input already contains placeholder-shaped tokens; withholding (literal escaping lands in M3)",
       );
@@ -402,12 +413,14 @@ export function createEngine(config: EngineConfig & OverlapConfig, options: Engi
     const format = restoreOptions.format ?? "text";
     const escape = ESCAPERS[format];
     if (escape === undefined) throw new RestoreError(`unknown restore format: ${JSON.stringify(format)}`);
-    return text.replace(PLACEHOLDER, (token) => {
+    return text.replace(format === "json" ? JSON_PLACEHOLDER : PLACEHOLDER, (written, name?: string) => {
+      if (name === undefined) return written; // an escaped backslash
+      const token = `⟦${name}⟧`;
       if (!Object.hasOwn(map, token)) {
         if (strict) {
           throw new RestoreError(`placeholder not in map: ${token}`);
         }
-        return token;
+        return written;
       }
       return escape(map[token] as string);
     });

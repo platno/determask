@@ -24,6 +24,7 @@ version may change the API.
 - Every built-in pattern is proven free of ReDoS by a static lint and timed
   at n and 4n on inputs built for it; either failing fails `pnpm check` (R10).
 - `@platno/determask-core`: a format character (zero-width space, soft hyphen …) inside a name, an email address or a number no longer hides it: such text is read a second time with those characters folded to nothing.
+- `@platno/determask-core`: with `format: "json"`, `restore` and `createStreamRestorer` also restore a placeholder whose brackets are written as the JSON escapes `\u27e6` and `\u27e7`, even split across chunks; strict mode throws on one that is not in the map. `anonymize` and `maskJson` withhold input that already holds one.
 
 ## [0.1.0-alpha.0] — 2026-11-30
 

@@ -404,6 +404,19 @@ describe("anonymize — fail closed (D14)", () => {
     expect(engine.anonymize("clean", []).text).toBe("clean");
   });
 
+  it("withholds input that already contains a placeholder with JSON-escaped brackets", () => {
+    for (const planted of [
+      "\\u27e6PERSON_1\\u27e7",
+      "\\u27E6PERSON_1\\u27E7",
+      "⟦PERSON_1\\u27e7",
+      "\\u27e6PERSON_1⟧",
+      "\\\\u27e6PERSON_1\\\\u27e7", // escaped twice, as JSON inside a JSON string is
+    ]) {
+      expect(() => engine.anonymize(`{"name":"${planted}"}`, []), planted).toThrow(WithheldError);
+    }
+    expect(engine.anonymize("the bracket \\u27e6 alone", []).text).toBe("the bracket \\u27e6 alone");
+  });
+
   it("refuses to re-mask its own output (F3: no nested placeholders)", () => {
     const first = engine.anonymize("Hoa", [span("PERSON", 0, 3)]);
     expect(() => engine.anonymize(first.text, [span("PERSON", 0, first.text.length)])).toThrow(
@@ -540,6 +553,42 @@ describe("restore — strict by default (D18)", () => {
     const value = 'a "quoted" \\ back\nslash';
     const out = engine.restore('{"name":"⟦PERSON_1⟧","n":1}', { "⟦PERSON_1⟧": value }, { format: "json" });
     expect(JSON.parse(out)).toEqual({ name: value, n: 1 });
+  });
+
+  describe("placeholders whose brackets are JSON escapes", () => {
+    const map = { "⟦PERSON_1⟧": 'Hoa "Lan"' };
+    const escaped = '{"name":"\\u27e6PERSON_1\\u27e7"}';
+
+    it("restores them with format json, in either hex case and with one bracket escaped", () => {
+      for (const token of [
+        "\\u27e6PERSON_1\\u27e7",
+        "\\u27E6PERSON_1\\u27E7",
+        "⟦PERSON_1\\u27e7",
+        "\\u27e6PERSON_1⟧",
+        "⟦PERSON_1⟧",
+      ]) {
+        const out = engine.restore(`{"name":"${token}"}`, map, { format: "json" });
+        expect(JSON.parse(out), token).toEqual({ name: 'Hoa "Lan"' });
+      }
+    });
+
+    it("throws on one that is not in the map, or leaves it as written when strict is off", () => {
+      expect(() => engine.restore(escaped, {}, { format: "json" })).toThrow("placeholder not in map: ⟦PERSON_1⟧");
+      expect(engine.restore(escaped, {}, { format: "json", strict: false })).toBe(escaped);
+    });
+
+    it("leaves them unchanged with any other format", () => {
+      expect(engine.restore(escaped, map)).toBe(escaped);
+      expect(engine.restore(escaped, map, { format: "text" })).toBe(escaped);
+      expect(engine.restore(escaped, map, { format: "html" })).toBe(escaped);
+    });
+
+    it("reads an escaped backslash before u27e6 as a backslash, not as a bracket", () => {
+      const literal = JSON.stringify("\\u27e6PERSON_1\\u27e7");
+      expect(engine.restore(literal, map, { format: "json" })).toBe(literal);
+      const after = JSON.stringify("C:\\⟦PERSON_1⟧").replace("⟦", "\\u27e6");
+      expect(JSON.parse(engine.restore(after, map, { format: "json" }))).toBe('C:\\Hoa "Lan"');
+    });
   });
 
   it("inserts values as they are for plain text, the default", () => {
