@@ -167,8 +167,10 @@ const { value, map } = maskJson(logs, { user: { email: "an@example.vn" }, note: 
 restoreJson(logs, value, map); // the original value
 ```
 
-[`examples/sentry`](examples/sentry) uses it as a Sentry `beforeSend` hook;
-every recipe under [`examples/`](examples) is run by the test suite.
+[`examples/sentry`](examples/sentry) uses it as a Sentry `beforeSend` hook,
+and the [pino recipe](docs/recipes/pino.md) masks each log line before it is
+written; every recipe under [`examples/`](examples) is run by the test suite.
+determask does not find secrets such as passwords or API keys.
 
 ## What works today
 
