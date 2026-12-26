@@ -24,6 +24,7 @@ version may change the API.
 - Every built-in pattern is proven free of ReDoS by a static lint and timed
   at n and 4n on inputs built for it; either failing fails `pnpm check` (R10).
 - `@platno/determask-core`: a format character (zero-width space, soft hyphen …) inside a name, an email address or a number no longer hides it: such text is read a second time with those characters folded to nothing.
+- `@platno/determask-pack-core`: an IPv6 address with one colon touching it is masked: after a label (`ip:2001:db8::7`), before ping's `: icmp_seq`, or with a port, which is masked with it (`2001:db8::7:54321`). Clock times, MAC addresses and MD5 fingerprints stay readable.
 
 ## [0.1.0-alpha.0] — 2026-11-30
 

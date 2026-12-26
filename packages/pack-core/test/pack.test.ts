@@ -127,6 +127,83 @@ describe("IBAN — candidate ends at group boundaries", () => {
   });
 });
 
+describe("IPv6 beside a single colon", () => {
+  const FULL = "2001:db8:0:0:0:0:0:7";
+  const masked = (text: string) => engine.anonymize(text, engine.analyze(text).findings).text;
+  const IP = "⟦IP_ADDRESS_1⟧";
+
+  it("masks an address after a label and leaves the label", () => {
+    expect(masked("ip:2001:db8::7")).toBe(`ip:${IP}`);
+    expect(masked(`ip:${FULL}`)).toBe(`ip:${IP}`);
+    expect(masked("ip:::1")).toBe(`ip:${IP}`);
+    expect(masked("ip :2001:db8::7")).toBe(`ip :${IP}`);
+  });
+
+  it("masks an address after a label that ends in hex letters", () => {
+    for (const label of ["node", "remote", "iface", "md5"]) {
+      expect(masked(`${label}:2001:db8::7`)).toBe(`${label}:${IP}`);
+      expect(masked(`${label}:${FULL}`)).toBe(`${label}:${IP}`);
+      expect(masked(`${label}:::1`)).toBe(`${label}:${IP}`);
+    }
+  });
+
+  it("masks a label that could itself be a group with the address", () => {
+    expect(masked("db:2001:db8::7")).toBe(IP);
+    expect(masked(`db:${FULL}`)).toBe(IP);
+    expect(masked("db:2001:db8:0:0:0:0:0:beef")).toBe(IP);
+    expect(masked(`db:${FULL}:3000`)).toBe(`db:${IP}`); // ten groups: only one reading holds an address and a port
+  });
+
+  it("masks an address before a colon and leaves what follows", () => {
+    expect(masked("64 bytes from 2001:db8::7: icmp_seq=1")).toBe(`64 bytes from ${IP}: icmp_seq=1`);
+    expect(masked(`64 bytes from ${FULL}: icmp_seq=1`)).toBe(`64 bytes from ${IP}: icmp_seq=1`);
+    expect(masked("64 bytes from 2001:db8::: icmp_seq=1")).toBe(`64 bytes from ${IP}: icmp_seq=1`);
+    // the word starts with hex letters
+    expect(masked("2001:db8::7:error")).toBe(`${IP}:error`);
+    expect(masked(`${FULL}:connection refused`)).toBe(`${IP}:connection refused`);
+  });
+
+  it("masks an address with a port, the port included", () => {
+    for (const address of [FULL, "2001:db8::7", "2001:db8:1:2::3:4:5", "2001:db8::", "::1"]) {
+      for (const port of ["80", "3000", "54321"]) {
+        expect(masked(`Error: connect ECONNREFUSED ${address}:${port}`)).toBe(`Error: connect ECONNREFUSED ${IP}`);
+        expect(masked(`ip:${address}:${port} - Local`)).toBe(`ip:${IP} - Local`);
+      }
+    }
+  });
+
+  it("still finds bracketed and space-delimited addresses", () => {
+    for (const address of [FULL, "2001:db8::7", "::1", "fe80::"]) {
+      expect(masked(`from ${address} port 22`)).toBe(`from ${IP} port 22`);
+      expect(masked(`listening on [${address}]:3000`)).toBe(`listening on [${IP}]:3000`);
+    }
+  });
+
+  it("leaves clock times, MAC addresses, fingerprints and a bare port as they are", () => {
+    const md5 = "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff";
+    for (const value of ["12:34:56", "00:00:5e:00:53:01", md5, `${md5}:00:11:22:33`, ":::3000"]) {
+      for (const text of [value, `at ${value} today`, `at ${value}: done`, `[${value}]`]) {
+        expect(masked(text), text).toBe(text);
+      }
+    }
+    for (const text of ["time:12:34:56", "mac:00:00:5e:00:53:01", `MD5:${md5}`, `ssh-rsa:${md5}:`]) {
+      expect(masked(text), text).toBe(text);
+    }
+  });
+
+  it("allows one colon on either side, not two, and no more groups than an address has", () => {
+    for (const text of [
+      "x::2001:db8::7", // two colons before
+      "2001:db8::7::x", // two colons after
+      "1:2:3:4:5:6:7", // seven groups, no "::"
+      "1:2:3:4:5:6:7:8:9:a:b", // eleven
+      "1:2:3:4:5::6:7:8:9:a", // ten, with "::"
+    ]) {
+      expect(found(text), text).toEqual([]);
+    }
+  });
+});
+
 describe("luhn — ISO/IEC 7812-1 Annex B", () => {
   it("accepts the standard example and the networks' test numbers", () => {
     for (const n of ["79927398713", "4111111111111111", "5555555555554444", "378282246310005"]) {

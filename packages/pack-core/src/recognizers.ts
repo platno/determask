@@ -96,18 +96,61 @@ export const ipv4 = patternRecognizer({
   },
 });
 
-/** IPV6 — RFC 4291 §2.2. Clock times (`12:30:45`) and `::` alone are refused. */
+const GROUP = "[0-9a-f]{1,4}";
+/** An address in full, or one shortened with "::", which leaves at most seven groups. */
+const IPV6_FORMS = [
+  `(?:${GROUP}:){7}${GROUP}`,
+  ...[1, 2, 3, 4, 5, 6].map((before) => `(?:${GROUP}:){${before}}:(?:${GROUP}(?::${GROUP}){0,${6 - before}})?`),
+  `(?:${GROUP}:){7}:`,
+  // ":::3000" is a port on every interface, unless a label owns the first colon ("ip:::1")
+  `(?:(?<!:)|(?<=[\\p{L}\\p{N}_]:))::${GROUP}(?::${GROUP}){0,6}`,
+].join("|");
+
+/**
+ * IPV6 — RFC 4291 §2.2. Clock times (`12:30:45`) and `::` alone are refused.
+ *
+ * One colon may touch the address on either side: a label's (`ip:…`), the
+ * one ping writes after it, or a port's. Two, or a colon that joins it to
+ * yet more groups, mean a longer string such as an MD5 fingerprint.
+ *
+ * One group more than the address is taken with it, because the text does
+ * not say which end is not the address: a port (`2001:db8::7:5432`) or a
+ * label that is itself hex (`db:2001:…`). So such a label is masked too.
+ */
 export const ipv6 = patternRecognizer({
   id: "core.ipv6",
   entity: "IP_ADDRESS",
   locales: ANY,
   patterns: [
-    { name: "hex-groups", regex: "(?<![0-9a-f:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![0-9a-f:])", score: 0.6 },
+    {
+      name: "hex-groups",
+      regex:
+        // not inside a group, a longer run of groups, or a word: "node:2001:…" starts at 2001, not at "de"
+        `(?<![0-9a-f])(?<!:[0-9a-f]{0,4}:)(?:(?<![a-z_])|(?=[\\d:]))(?:${IPV6_FORMS})(?::(?:\\d{5}|${GROUP}))?` +
+        // nor ending inside one: "…::7:error" ends at 7, not at "e"
+        `(?![0-9a-f]|(?<=[a-f])[a-z_]|::|:${GROUP}(?![0-9a-z_]))`,
+      score: 0.6,
+    },
   ],
-  validate: (folded) => isIPv6(folded),
+  validate: (folded) => isIPv6(folded) || isIPv6(folded.slice(0, folded.lastIndexOf(":"))),
   examples: {
-    match: ["client ⟪2001:db8::8a2e:370:7334⟫ connected", "bind ⟪::1⟫", "⟪FE80:0:0:0:0:0:0:1⟫"],
-    noMatch: ["at 12:30:45 today", "a :: b", "cafe:babe:dead", "std::cout"],
+    match: [
+      "client ⟪2001:db8::8a2e:370:7334⟫ connected",
+      "bind ⟪::1⟫",
+      "⟪FE80:0:0:0:0:0:0:1⟫",
+      "ip:⟪2001:db8::7⟫",
+      "64 bytes from ⟪2001:db8::7⟫: icmp_seq=1",
+      "connect ECONNREFUSED ⟪2001:db8:0:0:0:0:0:7:3000⟫",
+    ],
+    noMatch: [
+      "at 12:30:45 today",
+      "a :: b",
+      "cafe:babe:dead",
+      "std::cout",
+      "address already in use :::3000",
+      "MAC 00:00:5e:00:53:01",
+      "MD5:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff",
+    ],
   },
 });
 
