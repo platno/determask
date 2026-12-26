@@ -75,6 +75,7 @@ describe("README — the four first-class features", () => {
   });
   it("R4 withhold: unsupported input (already placeholder-shaped) is withheld", () => {
     expect(() => createEngine(config).anonymize("⟦PERSON_1⟧ planted", [])).toThrow(WithheldError);
+    expect(() => createEngine(config).anonymize("\\u27e6PERSON_1\\u27e7 planted", [])).toThrow(WithheldError);
   });
   it.todo("R4 withhold: a residual-check hit on the masked output withholds the text (M2)");
 
@@ -179,6 +180,15 @@ describe("README — design paragraph", () => {
   it("R13 restore escapes each value for the text it goes back into (html, json)", () => {
     const engine = createEngine(config);
     expect(engine.restore("<p>⟦PERSON_1⟧</p>", { "⟦PERSON_1⟧": "<b>" }, { format: "html" })).toBe("<p>&lt;b&gt;</p>");
+  });
+  it("R13 restore reads placeholders whose brackets a JSON writer escaped, whole or streamed (json only)", () => {
+    const engine = createEngine(config);
+    const [text, map] = ['{"name":"\\u27e6PERSON_1\\u27e7"}', { "⟦PERSON_1⟧": "Hoa" }];
+    expect(engine.restore(text, map, { format: "json" })).toBe('{"name":"Hoa"}');
+    const restorer = createStreamRestorer(engine, map, { format: "json" });
+    expect([...text].map((c) => restorer.push(c)).join("") + restorer.end()).toBe('{"name":"Hoa"}');
+    expect(() => engine.restore(text, {}, { format: "json" })).toThrow(RestoreError);
+    expect(engine.restore(text, map)).toBe(text);
   });
   it.todo("R13 restore detects ALTERED or MISSING placeholders after translation (post-MT validator, M3)");
 
