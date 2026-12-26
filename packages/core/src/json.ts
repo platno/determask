@@ -15,16 +15,17 @@
  * turn "invoice" into anti-context and leak the phone.
  *
  * A value vouched for in one string is then masked in all of them (D11):
- * `{ "cmnd": "012345678", "note": "012345678" }` masks both. A match never
- * crosses from one string into the next.
+ * `{ "cmnd": "012345678", "note": "012345678" }` masks both. So is
+ * a phone masked in one string, even after an order word in another. A match
+ * never crosses from one string into the next.
  *
  * Fails closed (D14): anything that is not plain JSON — a cycle, a Date, a
  * Map, a class instance, a function, a bigint — or nesting deeper than
  * `maxDepth` is withheld rather than guessed at.
  */
+import { copyMentions } from "./engine.js";
 import { WithheldError } from "./errors.js";
 import { foldText } from "./fold.js";
-import { propagate } from "./propagate.js";
 import type { AnalyzeOptions, Engine, Span } from "./types.js";
 
 export interface MaskJsonOptions extends AnalyzeOptions {
@@ -198,7 +199,7 @@ export function maskJson(engine: Engine, value: unknown, options: MaskJsonOption
   // D11 across strings: `analyze` saw one string at a time. `sep` is in no
   // value, is no letter, digit or number separator, and folds to itself, so
   // a match cannot span two strings.
-  const copies = propagate({ original: joined, folded: foldText(joined) }, findings);
+  const copies = copyMentions({ original: joined, folded: foldText(joined) }, findings);
   const masked = engine.anonymize(joined, [...findings, ...copies]);
   return { value: build(tree, masked.text.split(sep)), map: masked.map, report: masked.report };
 }

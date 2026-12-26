@@ -45,6 +45,22 @@ describe("the label nearest the value decides", () => {
   });
 });
 
+describe("a phone masked once is masked at every other mention (D11)", () => {
+  const mask = (text: string) => engine.anonymize(text, engine.analyze(text).findings).text;
+
+  it("after an order word too, under the same placeholder", () => {
+    expect(mask("BN 0383456789 tái khám ngày mai, đơn hàng cho 0383456789")).toBe(
+      "BN ⟦PHONE_NUMBER_1⟧ tái khám ngày mai, đơn hàng cho ⟦PHONE_NUMBER_1⟧",
+    );
+  });
+
+  it("but a number that only ever follows an order or invoice word stays readable", () => {
+    const text = "Đơn hàng cho 0383456789, hóa đơn 0383456789";
+    expect(mask(text)).toBe(text);
+    expect(mask(`BN 0912345678. ${text}`)).toBe(`BN ⟦PHONE_NUMBER_1⟧. ${text}`);
+  });
+});
+
 describe("end to end: a synthetic clinical note", () => {
   const note =
     "Bệnh nhân Nguyễn Văn An, CCCD 001099012345, thẻ BHYT DN4010123456789, " +

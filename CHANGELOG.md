@@ -24,6 +24,7 @@ version may change the API.
 - Every built-in pattern is proven free of ReDoS by a static lint and timed
   at n and 4n on inputs built for it; either failing fails `pnpm check` (R10).
 - `@platno/determask-core`: a format character (zero-width space, soft hyphen …) inside a name, an email address or a number no longer hides it: such text is read a second time with those characters folded to nothing.
+- `@platno/determask-core`: a phone number of six or more digits that is masked at one mention is masked at every other mention in the text or `maskJson` value, even after an order, invoice, account or tax word; one found only after such a word stays readable (D11).
 
 ## [0.1.0-alpha.0] — 2026-11-30
 

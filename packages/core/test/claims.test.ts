@@ -363,6 +363,22 @@ describe("ARCHITECTURE — decisions", () => {
     expect(maskJson(engine, ["later: 012345678", "CMND 012345678"]).value).toEqual(["later: ⟦LABELLED_ID_1⟧", "CMND ⟦LABELLED_ID_1⟧"]);
   });
 
+  it("D11 a phone masked at one mention is masked at every other, even after a word that would drop it", () => {
+    const phone = patternRecognizer({
+      id: "claims.phone",
+      entity: "PHONE_NUMBER",
+      locales: ["*"],
+      patterns: [{ name: "ten", regex: "(?<!\\d)0\\d{9}(?!\\d)", score: 0.6 }],
+      antiContext: ["order"],
+      examples: { match: ["⟪0912345678⟫"], noMatch: ["order 0912345678"] },
+    });
+    const engine = createEngine(config, { recognizers: [phone] });
+    const mask = (text: string) => engine.anonymize(text, engine.analyze(text).findings).text;
+    expect(mask("0912345678, order 0912345678")).toBe("⟦PHONE_NUMBER_1⟧, order ⟦PHONE_NUMBER_1⟧");
+    expect(maskJson(engine, ["order 0912345678", "0912345678"]).value).toEqual(["order ⟦PHONE_NUMBER_1⟧", "⟦PHONE_NUMBER_1⟧"]);
+    expect(mask("order 0912345678")).toBe("order 0912345678"); // masked nowhere, so not copied
+  });
+
   it.todo("D12 protected layer per domain pack: clinical, logs, support (M2, M8)");
   it.todo("D13 default-deny residual mode per field (M8)");
 
