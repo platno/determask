@@ -24,6 +24,7 @@ version may change the API.
 - Every built-in pattern is proven free of ReDoS by a static lint and timed
   at n and 4n on inputs built for it; either failing fails `pnpm check` (R10).
 - `@platno/determask-core`: a format character (zero-width space, soft hyphen …) inside a name, an email address or a number no longer hides it: such text is read a second time with those characters folded to nothing.
+- `@platno/determask-core`: a value written with JSON escapes (`Nguy\u1ec5n`, or a name or IBAN right after a written `\n`) is masked as written, with its own placeholder: such text is read again with the escapes decoded. Parse JSON before masking where you can.
 
 ## [0.1.0-alpha.0] — 2026-11-30
 

@@ -167,6 +167,14 @@ const { value, map } = maskJson(logs, { user: { email: "an@example.vn" }, note: 
 restoreJson(logs, value, map); // the original value
 ```
 
+**Parse JSON before you mask it, where you can.**
+`maskJson(engine, JSON.parse(line))` reads the values themselves, so
+`Nguy\u1ec5n` and `Nguyễn` get one placeholder. Where you cannot — a log
+line with JSON inside it, a truncated payload — `analyze` has a safety net:
+text with JSON escapes (`\u1ec5`, `\n`, `\t` …) is read a second time with
+them decoded. The escaped name is then masked as written, with a placeholder
+of its own that restores to exactly that spelling.
+
 [`examples/sentry`](examples/sentry) uses it as a Sentry `beforeSend` hook;
 every recipe under [`examples/`](examples) is run by the test suite.
 
@@ -179,9 +187,10 @@ built is listed as `todo` with the milestone that delivers it. Run
 `pnpm claims` to see both lists.
 
 Built and tested: known-values matching (case, accents, `đ→d`, whitespace,
-full-width, format characters, any script's digits, Cyrillic ↔ Latin,
-names glued to particles in Japanese, Korean, Chinese and Thai, and
-numbers whatever their grouping — `0912345678` finds `0912 345 678`),
+full-width, format characters, JSON escapes, any script's digits,
+Cyrillic ↔ Latin, names glued to particles in Japanese, Korean, Chinese
+and Thai, and numbers whatever their grouping — `0912345678` finds
+`0912 345 678`),
 document-wide propagation of known values and of any detected value a
 validator or context word vouched for, typed and
 numbered placeholders, union overlap resolution, strict restore that escapes

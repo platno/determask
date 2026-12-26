@@ -3,6 +3,7 @@ import {
   ConfigError,
   createEngine,
   foldText,
+  matchKnownValues,
   patternRecognizer,
   RestoreError,
   WithheldError,
@@ -568,5 +569,103 @@ describe("determinism (D1)", () => {
     };
     const first = run();
     for (let i = 0; i < 5; i++) expect(run()).toEqual(first);
+  });
+});
+
+describe("analyze — a value written with JSON escapes is found as written (D4)", () => {
+  const code: Recognizer = patternRecognizer({
+    id: "t.code",
+    entity: "PASSPORT",
+    locales: ["*"],
+    patterns: [{ name: "code", regex: "[a-z]\\d{7}(?!\\d)", score: 0.3 }],
+    context: ["passport", "tel"],
+    examples: { match: ["passport ⟪B1234567⟫"], noMatch: ["B1234567"] },
+  });
+  const engine = createEngine(config, { recognizers: [code] });
+  const knownValues = { PERSON: ["Nguyễn Văn A", "Hoa Tran", "Đức"], PHONE_NUMBER: ["0912345678"] };
+  const mask = (text: string, e = engine) => {
+    const masked = e.anonymize(text, e.analyze(text, { knownValues }).findings);
+    expect(e.restore(masked.text, masked.map)).toBe(text);
+    return masked;
+  };
+
+  it("gives the escaped and the plain spelling a placeholder each, and restores both exactly", () => {
+    const escaped = "Nguy\\u1ec5n V\\u0103n A";
+    expect(mask(`{"name":"${escaped}"} Nguyễn Văn A {"name":"${escaped}"}`)).toMatchObject({
+      text: '{"name":"⟦PERSON_1⟧"} ⟦PERSON_2⟧ {"name":"⟦PERSON_1⟧"}',
+      map: { "⟦PERSON_1⟧": escaped, "⟦PERSON_2⟧": "Nguyễn Văn A" },
+    });
+  });
+
+  for (const [name, text, masked] of [
+    ["a line break before the value", "Patient:\\nHoa Tran", "Patient:\\n⟦PERSON_1⟧"],
+    ["one after it", "Hoa Tran\\nPatient", "⟦PERSON_1⟧\\nPatient"],
+    ["one inside it", "Hoa\\r\\nTran, 0912\\t345678", "⟦PERSON_1⟧, ⟦PHONE_NUMBER_1⟧"],
+    ["an escape at either end of the value", "x \\u0110\\u1ee9\\u0063\\ty", "x ⟦PERSON_1⟧\\ty"],
+    ["an escaped combining accent after the last letter", "Duc\\u0301!", "⟦PERSON_1⟧!"],
+    ["an escaped emoji beside it", "\\ud83d\\ude00Hoa Tran\\ud83d\\ude00", "\\ud83d\\ude00⟦PERSON_1⟧\\ud83d\\ude00"],
+    ["an escaped format character inside it", "\\nHo\\u200ba Tran\\u00ad", "\\n⟦PERSON_1⟧\\u00ad"],
+    ["JSON inside a JSON string", '{\\"n\\":\\"\\\\u0110\\\\u1ee9c\\\\nHoa Tran\\"}', '{\\"n\\":\\"⟦PERSON_1⟧\\\\n⟦PERSON_2⟧\\"}'],
+  ] as const) {
+    it(`masks across ${name}`, () => {
+      expect(mask(text).text).toBe(masked);
+    });
+  }
+
+  it("keeps what only the reading as written finds", () => {
+    // Decoded, "D:\\tel" is "D:", a tab and "el": the label, or the name itself, is gone.
+    expect(mask("D:\\tel B1234567").text).toBe("D:\\tel ⟦PASSPORT_1⟧");
+    const { findings } = engine.analyze("D:\\nam", { knownValues: { PERSON: ["Nam"] } });
+    expect(findings.map((f) => [f.start, f.end])).toEqual([[3, 6]]);
+  });
+
+  it("carries a detected value to its other mentions, whichever reading finds it (D11)", () => {
+    expect(mask("passport:\\nB1234567, B1234567").text).toBe("passport:\\n⟦PASSPORT_1⟧, ⟦PASSPORT_1⟧");
+    // The label is only read as written, the second mention only decoded.
+    expect(mask("D:\\tel B1234567,\\nB1234567").text).toBe("D:\\tel ⟦PASSPORT_1⟧,\\n⟦PASSPORT_1⟧");
+  });
+
+  it("does not carry over a finding that starts or ends inside an escape", () => {
+    const vouched: Recognizer = {
+      ...code,
+      analyze: ({ original }) =>
+        original.startsWith("\\")
+          ? [[1, 5], [7, 11]].map(([start, end]) => ({ ...span("X", start!, end!), trace: [{ rule: "validator" }] }))
+          : [],
+    };
+    // "nabc" and "def\\", as written: neither "abc" nor "def" was vouched for.
+    const { findings } = createEngine(config, { recognizers: [vouched] }).analyze("\\nabc\\ndef\\n; abc; def");
+    expect(findings.map((f) => [f.start, f.end])).toEqual([[1, 5], [7, 11]]);
+  });
+
+  it("reads text without an escape once, and finds what that one reading finds", () => {
+    let runs = 0;
+    const counting: Recognizer = { ...code, analyze: (views, ctx) => (runs++, code.analyze(views, ctx)) };
+    const counted = createEngine(config, { recognizers: [counting] });
+    for (const text of ["passport B1234567\nHoa Tran", 'C:\\Users\\Hoa Tran \\"B1234567\\" 1\\/2 \\u12g4 \\\\']) {
+      runs = 0;
+      const views = { original: text, folded: foldText(text) };
+      const plain = [...matchKnownValues(views, knownValues), ...code.analyze(views, { locale: "und" })];
+      expect(counted.analyze(text, { knownValues }).findings).toEqual(
+        plain.filter((f) => f.score >= 0.5).sort((a, b) => a.start - b.start),
+      );
+      expect(runs).toBe(1);
+    }
+  });
+
+  it("withholds when a recognizer fails, or points outside the decoded text, on that reading only (D14)", () => {
+    const text = "a\\nb"; // four units as written, three decoded
+    const only = (analyze: () => Span[]): Recognizer => ({
+      ...code,
+      analyze: ({ original }) => (original === text ? [] : analyze()),
+    });
+    const failing = only(() => { throw new Error("B1234567"); });
+    const outside = only(() => [span("PASSPORT", 0, text.length)]);
+    expect(() => createEngine(config, { recognizers: [failing] }).analyze(text)).toThrow(
+      new WithheldError("recognizer t.code failed; withholding"),
+    );
+    expect(() => createEngine(config, { recognizers: [outside] }).analyze(text)).toThrow(
+      new WithheldError("recognizer t.code returned an invalid span; withholding"),
+    );
   });
 });

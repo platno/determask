@@ -4,7 +4,7 @@
  * code: it only knows which code units some span covered.
  */
 import { describe, expect, it } from "vitest";
-import { joinFormatChars } from "../src/fold.js";
+import { decodeEscapes, joinFormatChars } from "../src/fold.js";
 import {
   createEngine,
   foldText,
@@ -274,5 +274,54 @@ describe("format characters inside a value (D4, D14)", TIMEOUT, () => {
         expect(found, label).toContain(`${f.entity}@${f.start}-${f.end}`);
       }
     }
+  });
+});
+
+describe("values written with JSON escapes (D4, D14)", TIMEOUT, () => {
+  const cccd = patternRecognizer({
+    id: "prop.cccd",
+    entity: "VN_PERSONAL_ID",
+    locales: ["*"],
+    patterns: [{ name: "cccd", regex: "(?<!\\d)0\\d{11}(?!\\d)", score: 1 }],
+    examples: { match: ["⟪001099012345⟫"], noMatch: ["0010"] },
+  });
+  const knownValues = { PERSON: ["Nguyễn", "Hoa Tran"] };
+  const engine = createEngine({ configVersion: 1 }, { recognizers: [cccd] });
+  const find = (text: string) => engine.analyze(text, { knownValues }).findings;
+  const SHORT: Record<string, string> = { "\n": "\\n", "\t": "\\t" };
+
+  it("finds in the escaped text all that is found in the plain one and in its own plain reading", () => {
+    const rand = prng(0x1ec5);
+    const from = [...ALPHABET, "\n", "\t", "Nguyễn", "Hoa Tran", "001099012345"];
+    let across = 0;
+    for (let k = 0; k < 5_000; k++) {
+      let plain = "";
+      for (let i = 1 + Math.floor(rand() * 12); i > 0; i--) plain += from[Math.floor(rand() * from.length)];
+      // Write each unit raw or escaped; at[i] is where unit i starts in the escaped text.
+      let text = "";
+      const at: number[] = [];
+      for (const unit of plain.split("")) {
+        at.push(text.length);
+        const hex = `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`;
+        text += rand() < 0.3 || isHigh(unit.charCodeAt(0)) || isLow(unit.charCodeAt(0)) ? hex : (SHORT[unit] ?? unit);
+      }
+      at.push(text.length);
+      const label = `case ${k}: ${JSON.stringify(text)}`;
+      expect(decodeEscapes(text)?.text ?? text, label).toBe(plain);
+
+      const findings = find(text);
+      const found = new Set(findings.map((f) => `${f.entity}@${f.start}-${f.end}`));
+      for (const f of find(plain)) {
+        expect(found, label).toContain(`${f.entity}@${at[f.start]}-${at[f.end]}`);
+        if ((at[f.end] as number) - (at[f.start] as number) > f.end - f.start) across++;
+      }
+      const views = { original: text, folded: foldText(text) };
+      for (const f of [...matchKnownValues(views, knownValues), ...cccd.analyze(views, { locale: "und" })]) {
+        expect(found, label).toContain(`${f.entity}@${f.start}-${f.end}`);
+      }
+      const { text: masked, map } = engine.anonymize(text, findings);
+      expect(engine.restore(masked, map), label).toBe(text);
+    }
+    expect(across).toBeGreaterThan(1_000);
   });
 });

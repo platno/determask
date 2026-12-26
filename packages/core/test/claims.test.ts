@@ -113,6 +113,31 @@ describe("README — design paragraph", () => {
     });
     expect(findings.map((f) => text.slice(f.start, f.end))).toEqual(["Ngu\u200byễn", "0912\u00ad345678"]);
   });
+  it("R9 a value written with JSON escapes is masked as written: such text is read again with them decoded", async () => {
+    const { corePack } = await import("@platno/determask-pack-core");
+    const engine = createEngine(config, { packs: [corePack] });
+    const mask = (text: string, name: string) => {
+      const masked = engine.anonymize(text, engine.analyze(text, { knownValues: { PERSON: [name] } }).findings);
+      expect(engine.restore(masked.text, masked.map)).toBe(text);
+      return masked;
+    };
+    const { text, map } = mask('{"name":"Nguy\\u1ec5n V\\u0103n A"} Nguyễn Văn A', "Nguyễn Văn A");
+    expect(text).toBe('{"name":"⟦PERSON_1⟧"} ⟦PERSON_2⟧');
+    expect(map).toEqual({ "⟦PERSON_1⟧": "Nguy\\u1ec5n V\\u0103n A", "⟦PERSON_2⟧": "Nguyễn Văn A" });
+    // The "n" of "\\n" is not a letter of the name, nor of the IBAN.
+    expect(mask("Patient:\\nHoa Tran", "Hoa Tran").text).toBe("Patient:\\n⟦PERSON_1⟧");
+    expect(mask("Refund to:\\nDE89 3704 0044 0532 0130 00\\tEUR", "Hoa Tran").text).toBe("Refund to:\\n⟦IBAN_CODE_1⟧\\tEUR");
+  });
+  it("R9 JSON is best parsed before masking, as the README says: the escaped and the plain spelling then share one placeholder", () => {
+    expect(readFileSync(join(ROOT, "README.md"), "utf8")).toContain("maskJson(engine, JSON.parse(line))");
+    const engine = createEngine(config);
+    const knownValues = { PERSON: ["Nguyễn Văn A"] };
+    const line = '{"name":"Nguy\\u1ec5n V\\u0103n A","note":"Nguyễn Văn A"}';
+    expect(maskJson(engine, JSON.parse(line), { knownValues }).value).toEqual({ name: "⟦PERSON_1⟧", note: "⟦PERSON_1⟧" });
+    // The safety net, for a line masked as it is.
+    const raw = engine.anonymize(line, engine.analyze(line, { knownValues }).findings);
+    expect(raw.text).toBe('{"name":"⟦PERSON_1⟧","note":"⟦PERSON_2⟧"}');
+  });
   it("R9 every Unicode decimal digit folds to ASCII, and Cyrillic folds to Latin", () => {
     const { findings } = createEngine(config).analyze("هاتف ٠٩١٢٣٤٥٦٧٨ — Петар Петровић", {
       knownValues: { PHONE_NUMBER: ["0912345678"], PERSON: ["Petar Petrović"] },
