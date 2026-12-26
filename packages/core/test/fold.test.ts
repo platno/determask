@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { joinFormatChars } from "../src/fold.js";
+import { decodeEscapes, joinFormatChars } from "../src/fold.js";
 import { foldText, foldValue, hasWordBoundaries } from "../src/index.js";
 
 /** Every folded unit maps back to a real slice of the original. */
@@ -201,6 +201,41 @@ describe("joinFormatChars — the reading where format characters fold to nothin
 
   it("returns text without format characters as it is", () => {
     expect(joinFormatChars("Hoa\u0300 😀 \ud800")).toBe("Hoa\u0300 😀 \ud800");
+  });
+});
+
+describe("decodeEscapes — the reading where JSON escapes are decoded (D4)", () => {
+  /** Each decoded unit beside what it stands for in the original. */
+  const units = (original: string) => {
+    const view = decodeEscapes(original);
+    return view && [...view.text].map((unit, i) => [unit, original.slice(view.starts[i], view.ends[i])]);
+  };
+
+  it("decodes \\uXXXX, either case, and maps the unit back to the whole escape", () => {
+    expect(units("a\\u1ec5\\u1EC5b")).toEqual([["a", "a"], ["ễ", "\\u1ec5"], ["ễ", "\\u1EC5"], ["b", "b"]]);
+  });
+
+  it("decodes every escape that ends in a letter: \\b \\f \\n \\r \\t", () => {
+    expect(units("\\b\\f\\n\\r\\t")).toEqual([["\b", "\\b"], ["\f", "\\f"], ["\n", "\\n"], ["\r", "\\r"], ["\t", "\\t"]]);
+  });
+
+  it("decodes an escaped surrogate pair to one character", () => {
+    expect(decodeEscapes("\\ud83d\\ude00")).toEqual({ text: "😀", starts: [0, 6], ends: [6, 12] });
+  });
+
+  it("reads doubled backslashes, as JSON inside a JSON string has them, as one escape", () => {
+    expect(units("x\\\\u1ec5\\\\\\\\n")).toEqual([["x", "x"], ["ễ", "\\\\u1ec5"], ["\n", "\\\\\\\\n"]]);
+  });
+
+  it("returns undefined for text without an escape it decodes", () => {
+    for (const text of ["", "Hoa\nTran", 'say \\"hi\\"', "1\\/2", "a\\\\", "\\x41", "\\u1ec", "\\u12g4", "\\N\\T"]) {
+      expect(decodeEscapes(text), text).toBeUndefined();
+    }
+  });
+
+  it("stays linear on a long run of backslashes", () => {
+    // Without the lookbehind each backslash would start a scan of the rest of the run.
+    expect(decodeEscapes("\\".repeat(1_000_000))).toBeUndefined();
   });
 });
 

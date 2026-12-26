@@ -20,7 +20,7 @@
  *   - strict restore throws on any unknown placeholder.
  */
 import { ConfigError, RestoreError, WithheldError } from "./errors.js";
-import { foldText, joinFormatChars } from "./fold.js";
+import { decodeEscapes, foldText, joinFormatChars } from "./fold.js";
 import { matchKnownValues } from "./knownValues.js";
 import { compileOverlap, type OverlapConfig } from "./overlap.js";
 import { propagate } from "./propagate.js";
@@ -300,7 +300,7 @@ export function createEngine(config: EngineConfig & OverlapConfig, options: Engi
           throw new WithheldError(`recognizer ${r.id} failed; withholding`);
         }
         for (const span of spans) {
-          if (!isValidSpan(span, text.length)) {
+          if (!isValidSpan(span, views.original.length)) {
             throw new WithheldError(`recognizer ${r.id} returned an invalid span; withholding`);
           }
           assertEntityId(span.entity, `recognizer ${r.id}`, WithheldError);
@@ -314,24 +314,53 @@ export function createEngine(config: EngineConfig & OverlapConfig, options: Engi
       return dedupeSameType(findings).filter((f) => f.score >= threshold(f.entity));
     };
 
-    const views: TextViews = { original: text, folded: foldText(text) };
-    const kept = read(views);
-    const found = [...kept, ...propagate(views, kept)];
+    const viewsOf = (original: string): TextViews => ({ original, folded: foldText(original) });
 
-    // D4: a format character (zero-width space, soft hyphen) separates two
-    // words or sits inside one value, and nothing in the text says which. So
-    // text that holds one is read a second time with it folded to nothing.
-    // The second reading only adds findings: it cannot unmask anything.
-    const joined = joinFormatChars(text);
-    if (joined !== text) {
-      const joinedViews: TextViews = { original: joined, folded: foldText(joined) };
-      const more = read(joinedViews);
-      for (const span of [...more, ...propagate(joinedViews, [...kept, ...more])]) {
-        // A match takes in what folds to nothing after it. Leave out the format
-        // characters there, so both readings report a value over one range.
-        let end = span.end;
-        while (end > span.start && joined[end - 1] !== text[end - 1]) end--;
-        found.push(end > span.start ? { ...span, end } : span);
+    /** Everything found in a text, its format characters read both ways. */
+    const readBoth = (views: TextViews): Span[] => {
+      const kept = read(views);
+      const found = [...kept, ...propagate(views, kept)];
+
+      // D4: a format character (zero-width space, soft hyphen) separates two
+      // words or sits inside one value, and nothing in the text says which. So
+      // text that holds one is read a second time with it folded to nothing.
+      // The second reading only adds findings: it cannot unmask anything.
+      const joined = joinFormatChars(views.original);
+      if (joined !== views.original) {
+        const joinedViews = viewsOf(joined);
+        const more = read(joinedViews);
+        for (const span of [...more, ...propagate(joinedViews, [...kept, ...more])]) {
+          // A match takes in what folds to nothing after it. Leave out the format
+          // characters there, so both readings report a value over one range.
+          let end = span.end;
+          while (end > span.start && joined[end - 1] !== views.original[end - 1]) end--;
+          found.push(end > span.start ? { ...span, end } : span);
+        }
+      }
+      return found;
+    };
+
+    const found = readBoth(viewsOf(text));
+
+    // D4: JSON that was not parsed writes "ễ" as `\u1ec5` and a line break as
+    // `\n`, whose "n" glues to the word after it. Text with such escapes is read
+    // again with them decoded. This too only adds findings, and each covers the
+    // text as written: the escaped spelling gets a placeholder of its own.
+    const decoded = decodeEscapes(text);
+    if (decoded !== undefined) {
+      const { starts, ends } = decoded;
+      const views = viewsOf(decoded.text);
+      const more = readBoth(views);
+      // D11: what was found above is looked for here too, unless it starts or
+      // ends inside an escape ("nam" in `D:\nam`): decoded, it is another text.
+      const at = new Map([...starts, text.length].map((offset, i) => [offset, i]));
+      const carried = found.flatMap((span) => {
+        const start = at.get(span.start);
+        const end = at.get(span.end);
+        return start === undefined || end === undefined ? [] : [{ ...span, start, end }];
+      });
+      for (const span of [...more, ...propagate(views, [...more, ...carried])]) {
+        found.push({ ...span, start: starts[span.start] as number, end: ends[span.end - 1] as number });
       }
     }
 

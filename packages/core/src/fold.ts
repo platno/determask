@@ -87,8 +87,8 @@ function asciiDigit(ch: string): string {
 /** What a number may be grouped with (as for known values), between two digits. */
 const DIGIT_SEPARATORS = /(?<=\d)[ .\-/()]+(?=\d)/gu;
 
-/** Fold each separator run between two digits to one "-", keeping the offset map. */
-function foldSeparators(view: FoldedView): FoldedView {
+/** Replace each match of `pattern` by the one code unit `unit` gives, which maps back to the whole match. */
+function foldRuns(view: FoldedView, pattern: RegExp, unit: (run: RegExpExecArray) => string): FoldedView {
   let out = "";
   const starts: number[] = [];
   const ends: number[] = [];
@@ -100,10 +100,10 @@ function foldSeparators(view: FoldedView): FoldedView {
       ends.push(view.ends[i] as number);
     }
   };
-  for (const run of view.text.matchAll(DIGIT_SEPARATORS)) {
+  for (const run of view.text.matchAll(pattern)) {
     keepUntil(run.index);
     from = run.index + run[0].length;
-    out += "-";
+    out += unit(run);
     starts.push(view.starts[run.index] as number);
     ends.push(view.ends[from - 1] as number);
   }
@@ -163,7 +163,7 @@ export function foldText(original: string, view: "text" | "digits" = "text"): Fo
   }
 
   const folded = { text: out, starts, ends };
-  return view === "digits" ? foldSeparators(folded) : folded;
+  return view === "digits" ? foldRuns(folded, DIGIT_SEPARATORS, () => "-") : folded;
 }
 
 const FORMAT_CHARS = /\p{Cf}/gu;
@@ -178,6 +178,28 @@ const JOINER = "\u034f";
  */
 export function joinFormatChars(original: string): string {
   return original.replace(FORMAT_CHARS, (c) => JOINER.repeat(c.length));
+}
+
+/**
+ * A JSON escape that ends in a letter or a digit. JSON inside a JSON string
+ * doubles the backslashes, so a run of them counts as one. The lookbehind
+ * lets a match start only where a run does, which keeps a long run linear.
+ */
+const JSON_ESCAPE = /(?<!\\)\\+(?:u([0-9a-fA-F]{4})|([bfnrt]))/gu;
+const CONTROL: Readonly<Record<string, string>> = { b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+
+/**
+ * `original` with its JSON escapes decoded, each decoded unit mapping back to
+ * the whole escape it stands for: `Nguy\u1ec5n` reads "Nguyễn", and the "n" of
+ * a written `\n` no longer glues to the word after it. Undefined when the text
+ * holds no such escape. `\"`, `\/` and `\\` are left: no letter ends them.
+ */
+export function decodeEscapes(original: string): FoldedView | undefined {
+  if (original.search(JSON_ESCAPE) === -1) return undefined;
+  const starts = Array.from({ length: original.length }, (_, i) => i);
+  return foldRuns({ text: original, starts, ends: starts.map((i) => i + 1) }, JSON_ESCAPE, ([, hex, control]) =>
+    hex !== undefined ? String.fromCharCode(parseInt(hex, 16)) : (CONTROL[control as string] as string),
+  );
 }
 
 /** Fold a known value for matching: same folding, trimmed. */
