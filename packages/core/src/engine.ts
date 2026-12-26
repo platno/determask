@@ -50,6 +50,11 @@ const KNOWN_CONFIG_KEYS = new Set(["configVersion", "name", "locales", "threshol
 const KNOWN_LOCALES_KEYS = new Set(["primary", "also"]);
 const KNOWN_THRESHOLD_KEYS = new Set(["default", "perEntity"]);
 
+/** The entity id every pack reports a phone number under. */
+const PHONE_ENTITY = "PHONE_NUMBER";
+/** A phone with fewer digits is copied only when something vouched for it. */
+const MIN_PHONE_DIGITS = 6;
+
 /** D7: a finding below this score is not returned, unless configured otherwise. */
 export const DEFAULT_THRESHOLD = 0.5;
 
@@ -260,6 +265,40 @@ function assertDeclaredCoverage(config: EngineConfig, recognizers: readonly Reco
   }
 }
 
+/**
+ * A copied number is matched from its first digit. Take in the "+" before it,
+ * and the "(" its own ")" closes, so that a copy of "+65 9123 4567" or
+ * "(028) 3812 4477" is the whole written number, under the same placeholder.
+ */
+function widenPhone(span: Span, text: string): Span {
+  let { start } = span;
+  const follows = (c: string): boolean => foldText(text.slice(Math.max(0, start - 1), start)).text === c;
+  const value = foldText(text.slice(start, span.end)).text;
+  const close = value.indexOf(")");
+  const open = value.indexOf("(");
+  if (follows("+")) start--;
+  if (close !== -1 && (open === -1 || close < open) && follows("(")) start--;
+  return { ...span, start };
+}
+
+/**
+ * D11: the copies of what was found, over the whole document. `propagate`
+ * copies a finding only when a validator or a context word vouched for it.
+ * A phone has no checksum and is often masked on its shape alone, so here a
+ * masked phone of six or more digits vouches for itself: an order, invoice,
+ * account or tax word before another mention cannot leave it readable. A
+ * number found only after such a word was never masked, so nothing is copied.
+ */
+export function copyMentions(views: TextViews, findings: readonly Span[]): Span[] {
+  const sources = findings.map((f) => {
+    if (f.entity !== PHONE_ENTITY) return f;
+    const digits = foldText(views.original.slice(f.start, f.end)).text.replace(/\D/gu, "");
+    // The step is read by `propagate` only; the finding itself keeps its trace.
+    return digits.length < MIN_PHONE_DIGITS ? f : { ...f, trace: [...f.trace, { rule: "context", detail: "masked phone" }] };
+  });
+  return propagate(views, sources).map((c) => (c.entity === PHONE_ENTITY ? widenPhone(c, views.original) : c));
+}
+
 export function createEngine(config: EngineConfig & OverlapConfig, options: EngineOptions = {}): Engine {
   validateConfig(config);
   const recognizers = collectRecognizers(options);
@@ -316,7 +355,7 @@ export function createEngine(config: EngineConfig & OverlapConfig, options: Engi
 
     const views: TextViews = { original: text, folded: foldText(text) };
     const kept = read(views);
-    const found = [...kept, ...propagate(views, kept)];
+    const found = [...kept, ...copyMentions(views, kept)];
 
     // D4: a format character (zero-width space, soft hyphen) separates two
     // words or sits inside one value, and nothing in the text says which. So
@@ -326,7 +365,7 @@ export function createEngine(config: EngineConfig & OverlapConfig, options: Engi
     if (joined !== text) {
       const joinedViews: TextViews = { original: joined, folded: foldText(joined) };
       const more = read(joinedViews);
-      for (const span of [...more, ...propagate(joinedViews, [...kept, ...more])]) {
+      for (const span of [...more, ...copyMentions(joinedViews, [...kept, ...more])]) {
         // A match takes in what folds to nothing after it. Leave out the format
         // characters there, so both readings report a value over one range.
         let end = span.end;
